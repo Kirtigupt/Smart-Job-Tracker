@@ -1,0 +1,45 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dependencies
+node_modules/
+node_modules
+.cache/
+.cache
+
+# Backend local database and uploads
+backend/data/
+**/data/db/
+**/journal/
+WiredTiger*
+mongod*
+uploads/
+
+# MacOS
+__MACOSX/
+.DS_Store
+
+# Build outputs
+dist/
+dist-ssr/
+build/
+
+# Environment variables
+.env
+.env.*
+*.local
+
+# Editor directories and files
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
