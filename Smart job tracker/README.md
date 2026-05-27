@@ -1,6 +1,6 @@
-# Smart Job Application Tracker with AI Resume Feedback
+# AIHireX
 
-A full-stack, production-ready application to track job applications, visualize application analytics, and get AI-powered feedback on your resume.
+A comprehensive, AI-powered career recruitment and preparation ecosystem. AIHireX goes beyond simple job tracking to provide users with intelligent career roadmaps, real-time mock interviews with emotion tracking, ATS resume analysis, and a dedicated recruiter dashboard.
 
 ## Features
 
@@ -8,11 +8,15 @@ A full-stack, production-ready application to track job applications, visualize 
 - **Job Application Tracker:** Manage applications with status tracking (Applied, Interview, Rejected, Offer), notes, and date tracking.
 - **Dashboard Analytics:** Comprehensive charts (using Recharts) to visualize application trends, success rates, and offer rates. Includes a Smart Insights Engine to provide actionable advice.
 - **AI Resume Feedback:** Upload a PDF resume, extract text, and get an ATS score, skills gap analysis, and tailored suggestions via OpenAI.
-- **Premium UI:** Glassmorphism design, dark mode aesthetics, and responsive layouts built with Tailwind CSS.
+- **Dynamic Career Roadmap Generator:** Generates an intelligent, customized month-by-month learning plan based on any inputted career domain (e.g. Data Science, MERN Stack, Cybersecurity) using a beautiful vertical timeline.
+- **AI Mock Interviews & Emotion Tracking:** Practice interviews in real-time. Uses `face-api.js` to track your facial expressions, confidence, and focus through your webcam, along with speech recognition to capture your answers.
+- **Persistent Interview Analytics:** Track your interview performance over time. View your score trajectory, confidence metrics, and historical improvement through the Performance Dashboard.
+- **Recruiter Admin Dashboard:** A dedicated portal for recruiters to view macro-level statistics on candidate pools, confidence trends, and skill mappings across the platform.
+- **Premium UI Ecosystem:** Unified enterprise-grade dark mode aesthetics with deep slate, emerald, and cyan glassmorphism elements built with Tailwind CSS.
 
 ## Tech Stack
 
-- **Frontend:** React.js, Tailwind CSS (v4), React Router, Axios, Recharts, Lucide React
+- **Frontend:** React.js, Tailwind CSS (v4), React Router, Axios, Recharts, Framer Motion, Lucide React, face-api.js
 - **Backend:** Node.js, Express.js, MongoDB (Mongoose), JSON Web Tokens (JWT), Multer (file upload), PDF-Parse, OpenAI API
 
 ---
@@ -81,6 +85,14 @@ A full-stack, production-ready application to track job applications, visualize 
 2. The file is sent via `multipart/form-data` to the backend.
 3. `multer` middleware saves the PDF temporarily in the `/uploads` folder.
 4. The controller uses `pdf-parse` to read the buffer and extract the raw text.
-5. The extracted text is sent in a prompt to the `OpenAI API` using the `gpt-3.5-turbo` model.
+5. The extracted text is sent in a prompt to the `OpenAI API`.
 6. The AI returns a structured JSON response containing the ATS score, skill gaps, and suggestions.
 7. The temporary PDF is deleted, and the JSON feedback is sent back to the frontend to populate the circular score chart and feedback lists.
+
+### 🎥 Interview Tracking Flow
+1. User requests an interview session via `/interview-prep`.
+2. Frontend loads `face-api.js` models for live emotion, smile, and focus tracking from the webcam.
+3. User completes the session using Speech-to-Text.
+4. Text answers and visual emotion metrics are compiled and sent to the backend for AI evaluation.
+5. Result is immediately mapped to the `InterviewResult` MongoDB model.
+6. The `PerformanceDashboard` fetches the history to map the user's trajectory over time.
