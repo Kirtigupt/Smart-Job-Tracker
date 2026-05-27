@@ -4,7 +4,7 @@ import { AuthContext } from '../context/AuthContext';
 import { NotificationContext } from '../context/NotificationContext';
 import { 
   Briefcase, LayoutDashboard, FileText, LogOut, Menu, Settings, 
-  BookOpen, Bell, X, Calendar, Clock, CheckCircle2, AlertCircle, Users, Map
+  BookOpen, Bell, X, Calendar, Clock, CheckCircle2, AlertCircle, Users, Map, TrendingUp
 } from 'lucide-react';
 
 const Navbar = () => {
@@ -42,6 +42,7 @@ const Navbar = () => {
     { name: 'Jobs', path: '/jobs', icon: <Briefcase size={20} /> },
     { name: 'Resume AI', path: '/resume', icon: <FileText size={20} /> },
     { name: 'Interview Prep', path: '/interview-prep', icon: <BookOpen size={20} /> },
+    { name: 'Performance', path: '/performance', icon: <TrendingUp size={20} /> },
     { name: 'Career Roadmap', path: '/roadmap', icon: <Map size={20} /> },
     { name: 'Settings', path: '/settings', icon: <Settings size={20} /> },
   ];

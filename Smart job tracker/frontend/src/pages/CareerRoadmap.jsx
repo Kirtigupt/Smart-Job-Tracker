@@ -193,11 +193,11 @@ const CareerRoadmap = () => {
             </div>
             <div className="space-y-2">
               <label className="text-sm font-bold text-slate-300 flex items-center gap-2">
-                <Clock size={16} className="text-purple-400" /> Timeline
+                <Clock size={16} className="text-cyan-400" /> Timeline
               </label>
               <select 
                 value={formData.timeline} onChange={(e) => setFormData({...formData, timeline: e.target.value})}
-                className="w-full bg-slate-800/80 border border-slate-700/80 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-purple-500 transition-all focus:ring-2 focus:ring-purple-500/20 appearance-none cursor-pointer"
+                className="w-full bg-slate-800/80 border border-slate-700/80 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-cyan-500 transition-all focus:ring-2 focus:ring-cyan-500/20 appearance-none cursor-pointer"
               >
                 <option value="3">3 Months (Intensive)</option>
                 <option value="6">6 Months (Standard)</option>
@@ -351,8 +351,8 @@ const CareerRoadmap = () => {
 
                                   {/* Project Suggestion */}
                                   <div className="p-5 bg-gradient-to-r from-slate-800 to-slate-800/50 border border-slate-700 rounded-2xl relative overflow-hidden">
-                                    <div className="absolute top-0 left-0 w-1 h-full bg-purple-500"></div>
-                                    <h4 className="text-sm font-bold text-purple-400 mb-2 flex items-center gap-2">
+                                    <div className="absolute top-0 left-0 w-1 h-full bg-cyan-500"></div>
+                                    <h4 className="text-sm font-bold text-cyan-400 mb-2 flex items-center gap-2">
                                       <Rocket size={18} /> Architecture & Development Goal
                                     </h4>
                                     <p className="text-sm text-slate-300 leading-relaxed">{phase.project}</p>

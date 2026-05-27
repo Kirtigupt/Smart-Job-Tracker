@@ -116,10 +116,10 @@ const InterviewSession = () => {
       return;
     }
     const flatQuestions = [];
-    if (questionsData.technical) flatQuestions.push(...questionsData.technical.map(q => ({ ...q, category: 'Technical Skills', color: 'blue' })));
-    if (questionsData.systemDesign) flatQuestions.push(...questionsData.systemDesign.map(q => ({ ...q, category: 'System Design', color: 'purple' })));
-    if (questionsData.behavioral) flatQuestions.push(...questionsData.behavioral.map(q => ({ ...q, category: 'Behavioral', color: 'green' })));
-    if (questionsData.hr) flatQuestions.push(...questionsData.hr.map(q => ({ ...q, category: 'HR / Cultural Fit', color: 'pink' })));
+    if (questionsData.technical) flatQuestions.push(...questionsData.technical.map(q => ({ ...q, category: 'Technical Skills', color: 'cyan' })));
+    if (questionsData.systemDesign) flatQuestions.push(...questionsData.systemDesign.map(q => ({ ...q, category: 'System Design', color: 'emerald' })));
+    if (questionsData.behavioral) flatQuestions.push(...questionsData.behavioral.map(q => ({ ...q, category: 'Behavioral', color: 'blue' })));
+    if (questionsData.hr) flatQuestions.push(...questionsData.hr.map(q => ({ ...q, category: 'HR / Cultural Fit', color: 'indigo' })));
     setQuestions(flatQuestions);
   }, [questionsData, navigate]);
 
@@ -281,10 +281,10 @@ const InterviewSession = () => {
               <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
             </svg>
           </div>
-          <h1 className="text-4xl font-extrabold mb-4 bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-indigo-400">Analyzing Your Interview...</h1>
+          <h1 className="text-4xl font-extrabold mb-4 bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-cyan-400">Analyzing Your Interview...</h1>
           <p className="text-xl text-slate-300 mb-8">AIHireX is currently grading your responses and analyzing your behavioral patterns.</p>
           <div className="w-full bg-slate-900 rounded-full h-2 overflow-hidden">
-            <div className="bg-gradient-to-r from-blue-500 to-indigo-500 h-2 rounded-full w-full animate-pulse"></div>
+            <div className="bg-gradient-to-r from-emerald-500 to-cyan-500 h-2 rounded-full w-full animate-pulse"></div>
           </div>
         </div>
       </div>
@@ -303,10 +303,10 @@ const InterviewSession = () => {
   };
 
   const colorMap = {
+    cyan: "text-cyan-400 border-cyan-500/30 bg-cyan-500/10",
+    emerald: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10",
     blue: "text-blue-400 border-blue-500/30 bg-blue-500/10",
-    purple: "text-purple-400 border-purple-500/30 bg-purple-500/10",
-    green: "text-green-400 border-green-500/30 bg-green-500/10",
-    pink: "text-pink-400 border-pink-500/30 bg-pink-500/10",
+    indigo: "text-indigo-400 border-indigo-500/30 bg-indigo-500/10",
   };
 
   return (
@@ -377,20 +377,20 @@ const InterviewSession = () => {
               </div>
               <div className="w-full bg-slate-900 rounded-full h-2.5 overflow-hidden border border-slate-700/50">
                 <div 
-                  className="bg-gradient-to-r from-purple-500 to-pink-500 h-2.5 rounded-full transition-all duration-500 ease-out" 
+                  className="bg-gradient-to-r from-emerald-500 to-cyan-500 h-2.5 rounded-full transition-all duration-500 ease-out" 
                   style={{ width: `${progressPercentage}%` }}
                 ></div>
               </div>
             </div>
             <div className="flex items-center gap-2 text-xl font-mono bg-slate-900/80 px-4 py-2 rounded-xl border border-slate-700/50 text-slate-200 shadow-inner">
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-purple-400"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-400"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
               {formatTime(timeElapsed)}
             </div>
           </div>
 
           {/* Question Card */}
           <div className="bg-slate-800/60 backdrop-blur-xl border border-slate-700/50 rounded-3xl p-8 shadow-2xl mb-8 relative overflow-hidden animate-fade-in-up" key={currentIndex}>
-            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-purple-500 via-pink-500 to-red-500 opacity-50"></div>
+            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-emerald-500 via-cyan-500 to-blue-500 opacity-50"></div>
             
             <div className="flex flex-wrap gap-3 mb-6">
               <span className={`px-3 py-1 rounded-full text-xs font-bold border ${colorMap[currentQ.color]}`}>
@@ -452,7 +452,7 @@ const InterviewSession = () => {
                   value={answerText}
                   onChange={(e) => setAnswerText(e.target.value)}
                   placeholder="Start typing your answer here..."
-                  className="w-full h-32 px-5 py-4 bg-slate-900/60 border border-slate-700/50 rounded-2xl focus:outline-none focus:ring-2 focus:ring-purple-500/50 transition-all text-slate-200 placeholder-slate-600 resize-none"
+                  className="w-full h-32 px-5 py-4 bg-slate-900/60 border border-slate-700/50 rounded-2xl focus:outline-none focus:ring-2 focus:ring-emerald-500/50 transition-all text-slate-200 placeholder-slate-600 resize-none"
                 ></textarea>
               </div>
             </div>
@@ -474,7 +474,7 @@ const InterviewSession = () => {
             
             <button
               onClick={handleNextQuestion}
-              className="px-8 py-4 bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-600 hover:to-indigo-700 rounded-2xl font-bold text-white shadow-xl shadow-purple-500/20 hover:shadow-purple-500/40 transition-all transform hover:-translate-y-1 flex items-center gap-2"
+              className="px-8 py-4 bg-gradient-to-r from-emerald-500 to-cyan-600 hover:from-emerald-600 hover:to-cyan-700 rounded-2xl font-bold text-white shadow-[0_0_20px_rgba(16,185,129,0.3)] transition-all transform hover:-translate-y-1 flex items-center gap-2"
             >
               {currentIndex < questions.length - 1 ? 'Next Question' : 'Finish Interview'}
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>

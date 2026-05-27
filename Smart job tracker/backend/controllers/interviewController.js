@@ -1,5 +1,6 @@
 const { OpenAI } = require('openai');
 const QuestionSet = require('../models/QuestionSet');
+const InterviewResult = require('../models/InterviewResult');
 
 exports.generateQuestions = async (req, res) => {
   const { role, experience, techStack, numQuestions = 10 } = req.body;
@@ -261,5 +262,39 @@ exports.evaluateAnswers = async (req, res) => {
     }
     
     res.status(500).json({ error: 'Failed to evaluate answers: ' + (error.message || 'Unknown error') });
+  }
+};
+
+exports.saveResult = async (req, res) => {
+  try {
+    const { role, overallScore, technicalScore, communicationScore, confidenceScore, strengths, weaknesses, feedback } = req.body;
+    
+    const result = new InterviewResult({
+      user: req.user._id,
+      role: role || 'General',
+      overallScore,
+      technicalScore,
+      communicationScore,
+      confidenceScore,
+      strengths: strengths || [],
+      weaknesses: weaknesses || [],
+      feedback: feedback || ''
+    });
+
+    await result.save();
+    res.status(201).json({ message: 'Interview performance saved successfully.', result });
+  } catch (error) {
+    console.error('Error saving interview result:', error);
+    res.status(500).json({ error: 'Failed to save interview result.' });
+  }
+};
+
+exports.getHistory = async (req, res) => {
+  try {
+    const history = await InterviewResult.find({ user: req.user._id }).sort({ date: 1 });
+    res.json(history);
+  } catch (error) {
+    console.error('Error fetching interview history:', error);
+    res.status(500).json({ error: 'Failed to fetch interview history.' });
   }
 };

@@ -44,7 +44,7 @@ const InterviewPrep = () => {
     <div className="w-full font-sans text-white pb-12">
       <main className="max-w-5xl mx-auto p-6 md:p-12">
         <header className="mb-12 text-center space-y-4">
-          <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-pink-400">
+          <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 to-cyan-400">
             InterviewGenius
           </h1>
           <p className="text-lg md:text-xl text-slate-300 max-w-2xl mx-auto">
@@ -62,7 +62,7 @@ const InterviewPrep = () => {
                 placeholder="e.g. Frontend"
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
-                className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all text-white placeholder-slate-500"
+                className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all text-white placeholder-slate-500"
               />
             </div>
             
@@ -72,7 +72,7 @@ const InterviewPrep = () => {
                 id="experience"
                 value={experience}
                 onChange={(e) => setExperience(e.target.value)}
-                className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all text-white appearance-none"
+                className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all text-white appearance-none"
                 style={{ backgroundColor: 'rgb(15, 23, 42)' }}
               >
                 <option value="Beginner">Beginner</option>
@@ -89,7 +89,7 @@ const InterviewPrep = () => {
                 placeholder="e.g. React"
                 value={techStack}
                 onChange={(e) => setTechStack(e.target.value)}
-                className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all text-white placeholder-slate-500"
+                className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all text-white placeholder-slate-500"
               />
             </div>
             
@@ -102,7 +102,7 @@ const InterviewPrep = () => {
                 max="100"
                 value={numQuestions}
                 onChange={(e) => setNumQuestions(e.target.value)}
-                className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all text-white"
+                className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all text-white"
               />
             </div>
 
@@ -111,7 +111,7 @@ const InterviewPrep = () => {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 rounded-xl font-bold text-white shadow-lg shadow-purple-500/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed transform hover:-translate-y-1"
+                className="w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-600 hover:to-cyan-600 rounded-xl font-bold text-white shadow-lg shadow-emerald-500/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed transform hover:-translate-y-1"
               >
                 {loading ? (
                   <span className="flex items-center justify-center">
@@ -167,7 +167,7 @@ const InterviewPrep = () => {
               <CategorySection 
                 title="System Design" 
                 questions={data.systemDesign} 
-                color="purple" 
+                color="cyan" 
                 isOpen={openCategory === "System Design"} 
                 onToggle={() => setOpenCategory(openCategory === "System Design" ? null : "System Design")} 
               />
@@ -181,7 +181,7 @@ const InterviewPrep = () => {
               <CategorySection 
                 title="HR / Cultural Fit" 
                 questions={data.hr} 
-                color="pink" 
+                color="emerald" 
                 isOpen={openCategory === "HR / Cultural Fit"} 
                 onToggle={() => setOpenCategory(openCategory === "HR / Cultural Fit" ? null : "HR / Cultural Fit")} 
               />
@@ -208,9 +208,9 @@ function CategorySection({ title, questions, color, isOpen, onToggle }) {
 
   const colorVariants = {
     blue: "from-blue-500/10 to-blue-600/5 border-blue-500/20 text-blue-300",
-    purple: "from-purple-500/10 to-purple-600/5 border-purple-500/20 text-purple-300",
+    cyan: "from-cyan-500/10 to-cyan-600/5 border-cyan-500/20 text-cyan-300",
     green: "from-green-500/10 to-green-600/5 border-green-500/20 text-green-300",
-    pink: "from-pink-500/10 to-pink-600/5 border-pink-500/20 text-pink-300",
+    emerald: "from-emerald-500/10 to-emerald-600/5 border-emerald-500/20 text-emerald-300",
   };
 
   const badgeVariants = {
@@ -260,7 +260,7 @@ function QuestionCard({ question, badgeColor }) {
         <div className="mt-4 pt-4 border-t border-slate-700/50">
           <button
             onClick={() => setShowHint(!showHint)}
-            className="text-sm font-medium text-purple-400 hover:text-purple-300 transition-colors flex items-center gap-1"
+            className="text-sm font-medium text-emerald-400 hover:text-emerald-300 transition-colors flex items-center gap-1"
           >
             {showHint ? "Hide Hint" : "Show Hint"}
           </button>

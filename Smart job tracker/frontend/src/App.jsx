@@ -15,6 +15,7 @@ import InterviewFeedback from './pages/InterviewFeedback';
 import Settings from './pages/Settings';
 import AdminDashboard from './pages/AdminDashboard';
 import CareerRoadmap from './pages/CareerRoadmap';
+import PerformanceDashboard from './pages/PerformanceDashboard';
 
 function App() {
   return (
@@ -99,6 +100,19 @@ function App() {
                       <Navbar />
                       <main className="flex-1 pb-10">
                         <CareerRoadmap />
+                      </main>
+                    </div>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/performance"
+                element={
+                  <ProtectedRoute>
+                    <div className="flex flex-col min-h-screen">
+                      <Navbar />
+                      <main className="flex-1 pb-10">
+                        <PerformanceDashboard />
                       </main>
                     </div>
                   </ProtectedRoute>
