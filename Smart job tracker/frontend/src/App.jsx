@@ -10,6 +10,8 @@ import Dashboard from './pages/Dashboard';
 import JobList from './pages/JobList';
 import ResumeUpload from './pages/ResumeUpload';
 import InterviewPrep from './pages/InterviewPrep';
+import InterviewSession from './pages/InterviewSession';
+import InterviewFeedback from './pages/InterviewFeedback';
 import Settings from './pages/Settings';
 
 function App() {
@@ -82,6 +84,32 @@ function App() {
                       <Navbar />
                       <main className="flex-1 pb-10">
                         <InterviewPrep />
+                      </main>
+                    </div>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/interview-session"
+                element={
+                  <ProtectedRoute>
+                    <div className="flex flex-col min-h-screen">
+                      <Navbar />
+                      <main className="flex-1 pb-10">
+                        <InterviewSession />
+                      </main>
+                    </div>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/interview-feedback"
+                element={
+                  <ProtectedRoute>
+                    <div className="flex flex-col min-h-screen">
+                      <Navbar />
+                      <main className="flex-1 pb-10">
+                        <InterviewFeedback />
                       </main>
                     </div>
                   </ProtectedRoute>

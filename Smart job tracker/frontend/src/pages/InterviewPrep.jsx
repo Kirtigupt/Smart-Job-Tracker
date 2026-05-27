@@ -1,397 +1,279 @@
-import { useState, useEffect } from 'react';
-import { BookOpen, Sparkles, UploadCloud, Target, FileQuestion, MessageSquare, ChevronDown, ChevronUp, RefreshCw, Briefcase, FileText } from 'lucide-react';
+import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import api from '../services/api';
 
 const InterviewPrep = () => {
-  const [jobs, setJobs] = useState([]);
-  const [selectedJobId, setSelectedJobId] = useState('');
-  const [customRole, setCustomRole] = useState('');
-  const [resumeFile, setResumeFile] = useState(null);
+  const [role, setRole] = useState("");
+  const [experience, setExperience] = useState("Beginner");
+  const [techStack, setTechStack] = useState("");
+  const [numQuestions, setNumQuestions] = useState(10);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [prepData, setPrepData] = useState(null);
-  
-  // Flashcard visibility toggle states
-  const [revealedTech, setRevealedTech] = useState({});
-  const [revealedBehavioral, setRevealedBehavioral] = useState({});
-
-  useEffect(() => {
-    // Fetch saved jobs for dropdown selection
-    const fetchJobs = async () => {
-      try {
-        const res = await api.get('/jobs');
-        setJobs(res.data.data || []);
-      } catch (err) {
-        console.error('Failed to fetch user jobs for prep module', err);
-      }
-    };
-    fetchJobs();
-  }, []);
-
-  const handleFileChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      const validTypes = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
-      const isDocx = file.name.toLowerCase().endsWith('.docx');
-      if (!validTypes.includes(file.type) && !isDocx) {
-        setError('Please upload a valid PDF or DOCX file.');
-        setResumeFile(null);
-        return;
-      }
-      setError('');
-      setResumeFile(file);
-    }
-  };
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [openCategory, setOpenCategory] = useState(null);
+  const navigate = useNavigate();
 
   const handleGenerate = async (e) => {
     e.preventDefault();
-    if (!selectedJobId && !customRole.trim()) {
-      setError('Please select a saved job application or enter a target Job Role.');
+    if (!role) {
+      setError("Please enter a job role.");
       return;
     }
-
+    setError("");
     setLoading(true);
-    setError('');
-    setPrepData(null);
-    setRevealedTech({});
-    setRevealedBehavioral({});
-
-    const formData = new FormData();
-    if (selectedJobId) {
-      formData.append('jobId', selectedJobId);
-    }
-    if (customRole.trim()) {
-      formData.append('role', customRole.trim());
-    }
-    if (resumeFile) {
-      formData.append('resume', resumeFile);
-    }
+    setData(null);
 
     try {
-      const res = await api.post('/prep/generate', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      setPrepData(res.data);
+      const response = await api.post("/interview/generate", { role, experience, techStack, numQuestions });
+      setData(response.data);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to generate preparation guide. Please try again.');
+      setError(err.response?.data?.error || err.message || "An error occurred.");
     } finally {
       setLoading(false);
     }
   };
 
-  const toggleTechHint = (index) => {
-    setRevealedTech(prev => ({ ...prev, [index]: !prev[index] }));
-  };
-
-  const toggleBehavioralHint = (index) => {
-    setRevealedBehavioral(prev => ({ ...prev, [index]: !prev[index] }));
+  const copyToClipboard = () => {
+    if (data) {
+      navigator.clipboard.writeText(JSON.stringify(data, null, 2));
+      alert("Copied to clipboard!");
+    }
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="mb-8">
-        <div className="flex items-center gap-3 mb-2">
-          <div className="p-2.5 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-500 text-white shadow-lg shadow-indigo-500/20">
-            <Sparkles size={24} />
-          </div>
-          <div>
-            <h1 className="text-3xl font-bold text-white bg-clip-text text-transparent bg-gradient-to-r from-white via-slate-200 to-slate-400">
-              AI Interview Preparation
-            </h1>
-            <p className="text-slate-400 mt-1">
-              Generate role-specific technical questions, situational frameworks, and required study areas tailored to your resume.
-            </p>
-          </div>
-        </div>
-      </div>
+    <div className="w-full font-sans text-white pb-12">
+      <main className="max-w-5xl mx-auto p-6 md:p-12">
+        <header className="mb-12 text-center space-y-4">
+          <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-pink-400">
+            InterviewGenius
+          </h1>
+          <p className="text-lg md:text-xl text-slate-300 max-w-2xl mx-auto">
+            Generate highly relevant, AI-powered interview questions tailored to your exact role and experience level.
+          </p>
+        </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Input Configuration Panel */}
-        <div className="lg:col-span-1">
-          <div className="glass-card sticky top-24">
-            <h2 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-              <BookOpen size={18} className="text-indigo-400" /> Configurator
-            </h2>
+        <section className="bg-slate-800/40 backdrop-blur-lg border border-slate-700/50 p-6 md:p-8 rounded-3xl shadow-2xl mb-12">
+          <form onSubmit={handleGenerate} className="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <div className="flex flex-col space-y-2 md:col-span-1">
+              <label htmlFor="role" className="font-medium text-slate-300">Job Role</label>
+              <input
+                id="role"
+                type="text"
+                placeholder="e.g. Frontend"
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all text-white placeholder-slate-500"
+              />
+            </div>
+            
+            <div className="flex flex-col space-y-2 md:col-span-1">
+              <label htmlFor="experience" className="font-medium text-slate-300">Experience</label>
+              <select
+                id="experience"
+                value={experience}
+                onChange={(e) => setExperience(e.target.value)}
+                className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all text-white appearance-none"
+                style={{ backgroundColor: 'rgb(15, 23, 42)' }}
+              >
+                <option value="Beginner">Beginner</option>
+                <option value="Intermediate">Intermediate</option>
+                <option value="Advanced">Advanced</option>
+              </select>
+            </div>
+            
+            <div className="flex flex-col space-y-2 md:col-span-1">
+              <label htmlFor="techStack" className="font-medium text-slate-300">Tech Stack</label>
+              <input
+                id="techStack"
+                type="text"
+                placeholder="e.g. React"
+                value={techStack}
+                onChange={(e) => setTechStack(e.target.value)}
+                className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all text-white placeholder-slate-500"
+              />
+            </div>
+            
+            <div className="flex flex-col space-y-2 md:col-span-1">
+              <label htmlFor="numQuestions" className="font-medium text-slate-300"># of Questions</label>
+              <input
+                id="numQuestions"
+                type="number"
+                min="1"
+                max="100"
+                value={numQuestions}
+                onChange={(e) => setNumQuestions(e.target.value)}
+                className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all text-white"
+              />
+            </div>
 
-            {error && (
-              <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
-                {error}
-              </div>
-            )}
-
-            <form onSubmit={handleGenerate} className="flex flex-col gap-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-400 uppercase tracking-wider mb-1.5">
-                  1. Select Saved Application
-                </label>
-                <div className="relative">
-                  <Briefcase className="input-icon" size={18} />
-                  <select
-                    className="glass-input glass-input-with-icon w-full appearance-none bg-slate-800 text-sm"
-                    value={selectedJobId}
-                    onChange={(e) => {
-                      setSelectedJobId(e.target.value);
-                      if (e.target.value) setCustomRole(''); // Clear override if selection made
-                    }}
-                  >
-                    <option value="">-- Choose Job Application --</option>
-                    {jobs.map((job) => (
-                      <option key={job._id} value={job._id}>
-                        {job.company} - {job.role}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="relative flex py-2 items-center">
-                <div className="flex-grow border-t border-slate-700/50"></div>
-                <span className="flex-shrink mx-4 text-slate-500 text-xs font-medium">OR</span>
-                <div className="flex-grow border-t border-slate-700/50"></div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-400 uppercase tracking-wider mb-1.5">
-                  Custom Target Role
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Senior React Developer"
-                  className="glass-input w-full text-sm"
-                  value={customRole}
-                  onChange={(e) => {
-                    setCustomRole(e.target.value);
-                    if (e.target.value) setSelectedJobId(''); // Clear selection if typing custom role
-                  }}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-400 uppercase tracking-wider mb-1.5">
-                  2. Upload Resume Context (Optional)
-                </label>
-                <div className="relative">
-                  <input
-                    type="file"
-                    id="prep-resume"
-                    accept=".pdf,.docx"
-                    onChange={handleFileChange}
-                    className="hidden"
-                  />
-                  <label
-                    htmlFor="prep-resume"
-                    className="flex flex-col items-center justify-center p-4 border border-dashed border-slate-700/70 hover:border-indigo-500/50 rounded-xl cursor-pointer bg-slate-800/20 hover:bg-slate-800/40 transition-all text-center"
-                  >
-                    <UploadCloud size={24} className="text-slate-400 mb-1" />
-                    <span className="text-xs font-medium text-slate-300">
-                      {resumeFile ? resumeFile.name : 'Click to drop PDF / DOCX'}
-                    </span>
-                    <span className="text-[10px] text-slate-500 mt-0.5">
-                      {resumeFile ? 'Click to replace file' : 'Tailors prep hints to your actual experience'}
-                    </span>
-                  </label>
-                </div>
-              </div>
-
+            <div className="md:col-span-4 flex flex-col sm:flex-row items-center justify-between mt-4">
+              {error ? <span className="text-red-400 font-medium mb-4 sm:mb-0">{error}</span> : <span />}
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full mt-2 py-3 px-4 rounded-xl font-medium text-sm flex items-center justify-center gap-2 text-white bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 hover:opacity-95 shadow-md shadow-indigo-500/10 transition-all disabled:opacity-50 cursor-pointer"
+                className="w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 rounded-xl font-bold text-white shadow-lg shadow-purple-500/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed transform hover:-translate-y-1"
               >
                 {loading ? (
-                  <>
-                    <RefreshCw size={18} className="animate-spin" /> Generating Guide...
-                  </>
+                  <span className="flex items-center justify-center">
+                    <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Generating...
+                  </span>
                 ) : (
-                  <>
-                    <Sparkles size={18} /> Generate Preparation Guide
-                  </>
+                  "Generate Questions"
                 )}
               </button>
-            </form>
+            </div>
+          </form>
+        </section>
+
+        {loading && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-pulse">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="bg-slate-800/40 rounded-3xl p-6 border border-slate-700/50">
+                <div className="h-6 bg-slate-700/50 rounded w-1/3 mb-4"></div>
+                <div className="space-y-3">
+                  <div className="h-4 bg-slate-700/50 rounded w-full"></div>
+                  <div className="h-4 bg-slate-700/50 rounded w-5/6"></div>
+                  <div className="h-4 bg-slate-700/50 rounded w-4/6"></div>
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
+        )}
 
-        {/* Preparation Contents Guide Panel */}
-        <div className="lg:col-span-2">
-          {loading ? (
-            <div className="glass-card py-20 flex flex-col items-center justify-center text-center">
-              <div className="relative mb-4">
-                <div className="w-16 h-16 rounded-full border-2 border-indigo-500/20 border-t-indigo-500 animate-spin"></div>
-                <Sparkles className="absolute left-1/2 top-1/2 transform -translate-x-1/2 -translate-y-1/2 text-purple-400" size={20} />
-              </div>
-              <h3 className="text-lg font-semibold text-white mb-1">Synthesizing Core Study Plan</h3>
-              <p className="text-sm text-slate-400 max-w-sm">
-                Analyzing role parameters and optimizing custom mock flashcards for you...
-              </p>
+        {data && !loading && (
+          <div className="space-y-8 animate-fade-in-up">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-3xl font-bold text-white">Your Interview Questions</h2>
+              <button
+                onClick={copyToClipboard}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg text-sm font-medium transition-colors"
+              >
+                Copy All JSON
+              </button>
             </div>
-          ) : prepData && prepData.guide ? (
-            <div className="flex flex-col gap-6">
-              {/* Summary metadata strip */}
-              <div className="glass border-l-4 border-l-indigo-500 p-4 rounded-r-xl flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <span className="text-xs font-semibold text-indigo-400 uppercase tracking-wide">Target Objective</span>
-                  <h3 className="text-xl font-bold text-white mt-0.5">
-                    {prepData.role} {prepData.company ? `at ${prepData.company}` : ''}
-                  </h3>
-                </div>
-                <div className="flex items-center gap-2 bg-slate-800/60 px-3 py-1.5 rounded-lg border border-slate-700/50 text-xs text-slate-300">
-                  <FileText size={14} className="text-indigo-400" />
-                  <span>Resume Context: {resumeFile ? 'Integrated' : 'Generic Benchmark'}</span>
-                </div>
-              </div>
 
-              {/* Core Capabilities / Required Skills */}
-              <div className="glass-card">
-                <h3 className="text-base font-semibold text-white mb-3 flex items-center gap-2">
-                  <Target size={18} className="text-pink-400" /> Required Technical Stack & Capabilities
-                </h3>
-                <div className="flex flex-wrap gap-2.5">
-                  {prepData.guide.requiredSkills?.map((item, idx) => {
-                    const skillName = typeof item === 'object' ? item.skill : item;
-                    const mastery = typeof item === 'object' ? item.mastery : 'Core';
-                    return (
-                      <div
-                        key={idx}
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700/60"
-                      >
-                        <span className="text-sm font-medium text-slate-200">{skillName}</span>
-                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold tracking-wide ${
-                          mastery === 'Advanced' ? 'bg-pink-500/10 text-pink-400 border border-pink-500/20' :
-                          mastery === 'Intermediate' ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20' :
-                          'bg-slate-700/50 text-slate-400'
-                        }`}>
-                          {mastery}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* High-Level Focus Topics */}
-              <div className="glass-card">
-                <h3 className="text-base font-semibold text-white mb-3 flex items-center gap-2">
-                  <BookOpen size={18} className="text-purple-400" /> Essential Study Topics
-                </h3>
-                <ul className="grid gap-2.5">
-                  {prepData.guide.importantTopics?.map((topic, idx) => (
-                    <li key={idx} className="flex items-start gap-3 text-sm text-slate-300 bg-slate-900/40 p-3 rounded-lg border border-slate-800">
-                      <span className="flex-shrink-0 w-5 h-5 rounded-full bg-purple-500/10 text-purple-400 flex items-center justify-center font-bold text-xs mt-0.5">
-                        {idx + 1}
-                      </span>
-                      <span className="leading-relaxed">{topic}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Technical Questions Flashcards */}
-              <div className="glass-card">
-                <h3 className="text-base font-semibold text-white mb-1 flex items-center gap-2">
-                  <FileQuestion size={18} className="text-indigo-400" /> Highly Probable Technical Questions
-                </h3>
-                <p className="text-xs text-slate-400 mb-4">Click on any question card to reveal approaching strategies and answer hints.</p>
-
-                <div className="grid gap-3">
-                  {prepData.guide.technicalQuestions?.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="border border-slate-700/50 rounded-xl overflow-hidden bg-slate-900/30 transition-all hover:border-slate-600/50"
-                    >
-                      <button
-                        onClick={() => toggleTechHint(idx)}
-                        className="w-full p-4 text-left flex items-start justify-between gap-3 bg-slate-800/30 hover:bg-slate-800/50 transition-colors focus:outline-none"
-                      >
-                        <div className="flex items-start gap-3">
-                          <span className="text-xs font-bold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 shrink-0 mt-0.5">
-                            Q{idx + 1}
-                          </span>
-                          <span className="text-sm font-medium text-slate-200 leading-snug">
-                            {typeof item === 'object' ? item.question : item}
-                          </span>
-                        </div>
-                        {revealedTech[idx] ? (
-                          <ChevronUp size={16} className="text-slate-400 shrink-0 mt-0.5" />
-                        ) : (
-                          <ChevronDown size={16} className="text-slate-400 shrink-0 mt-0.5" />
-                        )}
-                      </button>
-
-                      {revealedTech[idx] && (
-                        <div className="p-4 bg-indigo-950/20 border-t border-indigo-500/10 text-xs text-indigo-200/90 leading-relaxed">
-                          <div className="font-semibold text-indigo-400 mb-1 flex items-center gap-1">
-                            <Sparkles size={12} /> Interviewer Expected Approach:
-                          </div>
-                          {typeof item === 'object' ? item.hint || item.sampleAnswer || 'Review standard system implementation blueprints for this area.' : 'Study common architectural practices.'}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Behavioral / Leadership Scenarios */}
-              <div className="glass-card">
-                <h3 className="text-base font-semibold text-white mb-1 flex items-center gap-2">
-                  <MessageSquare size={18} className="text-emerald-400" /> Behavioral & Leadership Frameworks
-                </h3>
-                <p className="text-xs text-slate-400 mb-4">Prepare structured responses using the STAR method (Situation, Task, Action, Result).</p>
-
-                <div className="grid gap-3">
-                  {prepData.guide.behavioralQuestions?.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="border border-slate-700/50 rounded-xl overflow-hidden bg-slate-900/30 transition-all hover:border-slate-600/50"
-                    >
-                      <button
-                        onClick={() => toggleBehavioralHint(idx)}
-                        className="w-full p-4 text-left flex items-start justify-between gap-3 bg-slate-800/30 hover:bg-slate-800/50 transition-colors focus:outline-none"
-                      >
-                        <div className="flex items-start gap-3">
-                          <span className="text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 shrink-0 mt-0.5">
-                            B{idx + 1}
-                          </span>
-                          <span className="text-sm font-medium text-slate-200 leading-snug">
-                            {typeof item === 'object' ? item.question : item}
-                          </span>
-                        </div>
-                        {revealedBehavioral[idx] ? (
-                          <ChevronUp size={16} className="text-slate-400 shrink-0 mt-0.5" />
-                        ) : (
-                          <ChevronDown size={16} className="text-slate-400 shrink-0 mt-0.5" />
-                        )}
-                      </button>
-
-                      {revealedBehavioral[idx] && (
-                        <div className="p-4 bg-emerald-950/20 border-t border-emerald-500/10 text-xs text-emerald-200/90 leading-relaxed">
-                          <div className="font-semibold text-emerald-400 mb-1 flex items-center gap-1">
-                            <Target size={12} /> STAR Framework Alignment:
-                          </div>
-                          {typeof item === 'object' ? item.hint || 'Walk through specific personal experiences emphasizing team collaboration and safe mitigation.' : 'Outline specific context and results.'}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              <CategorySection 
+                title="Technical Skills" 
+                questions={data.technical} 
+                color="blue" 
+                isOpen={openCategory === "Technical Skills"} 
+                onToggle={() => setOpenCategory(openCategory === "Technical Skills" ? null : "Technical Skills")} 
+              />
+              <CategorySection 
+                title="System Design" 
+                questions={data.systemDesign} 
+                color="purple" 
+                isOpen={openCategory === "System Design"} 
+                onToggle={() => setOpenCategory(openCategory === "System Design" ? null : "System Design")} 
+              />
+              <CategorySection 
+                title="Behavioral" 
+                questions={data.behavioral} 
+                color="green" 
+                isOpen={openCategory === "Behavioral"} 
+                onToggle={() => setOpenCategory(openCategory === "Behavioral" ? null : "Behavioral")} 
+              />
+              <CategorySection 
+                title="HR / Cultural Fit" 
+                questions={data.hr} 
+                color="pink" 
+                isOpen={openCategory === "HR / Cultural Fit"} 
+                onToggle={() => setOpenCategory(openCategory === "HR / Cultural Fit" ? null : "HR / Cultural Fit")} 
+              />
             </div>
-          ) : (
-            <div className="glass-card py-24 flex flex-col items-center justify-center text-center">
-              <div className="w-16 h-16 rounded-full bg-slate-800/60 flex items-center justify-center text-slate-500 mb-4 border border-slate-700/50">
-                <FileQuestion size={32} />
-              </div>
-              <h3 className="text-lg font-semibold text-white mb-1">Awaiting Generation Setup</h3>
-              <p className="text-sm text-slate-400 max-w-md">
-                Select a target Job Application from the side configurator or enter a custom role to build customized study flashcards and topics.
-              </p>
+            
+            <div className="mt-16 flex justify-center animate-fade-in-up">
+              <button
+                onClick={() => navigate('/interview-session', { state: { questionsData: data, role } })}
+                className="px-10 py-5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 rounded-2xl font-bold text-white text-xl md:text-2xl shadow-xl shadow-emerald-500/30 hover:shadow-emerald-500/50 transition-all transform hover:-translate-y-2 flex items-center gap-3"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" x2="12" y1="19" y2="22"></line></svg>
+                Start Mock Interview
+              </button>
             </div>
-          )}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+};
+
+function CategorySection({ title, questions, color, isOpen, onToggle }) {
+  if (!questions || questions.length === 0) return null;
+
+  const colorVariants = {
+    blue: "from-blue-500/10 to-blue-600/5 border-blue-500/20 text-blue-300",
+    purple: "from-purple-500/10 to-purple-600/5 border-purple-500/20 text-purple-300",
+    green: "from-green-500/10 to-green-600/5 border-green-500/20 text-green-300",
+    pink: "from-pink-500/10 to-pink-600/5 border-pink-500/20 text-pink-300",
+  };
+
+  const badgeVariants = {
+    Beginner: "bg-green-500/20 text-green-300 border-green-500/30",
+    Intermediate: "bg-yellow-500/20 text-yellow-300 border-yellow-500/30",
+    Advanced: "bg-red-500/20 text-red-300 border-red-500/30",
+  };
+
+  return (
+    <div className={`bg-gradient-to-br ${colorVariants[color].split(" text-")[0]} border rounded-3xl p-6 shadow-xl transition-all duration-300`}>
+      <button 
+        onClick={onToggle} 
+        className="w-full flex justify-between items-center focus:outline-none"
+      >
+        <h3 className={`text-xl font-bold ${colorVariants[color].split(" ")[2]}`}>
+          {title} <span className="text-sm opacity-80 font-medium">({questions.length} questions)</span>
+        </h3>
+        <span className={`transform transition-transform duration-300 ${isOpen ? 'rotate-180' : ''} ${colorVariants[color].split(" ")[2]}`}>
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </span>
+      </button>
+      
+      <div className={`overflow-hidden transition-all duration-500 ease-in-out ${isOpen ? 'max-h-[3000px] mt-6 opacity-100' : 'max-h-0 opacity-0'}`}>
+        <div className="space-y-4">
+          {questions.map((q, idx) => (
+            <QuestionCard key={idx} question={q} badgeColor={badgeVariants[q.difficulty] || badgeVariants["Beginner"]} />
+          ))}
         </div>
       </div>
     </div>
   );
-};
+}
+
+function QuestionCard({ question, badgeColor }) {
+  const [showHint, setShowHint] = useState(false);
+
+  return (
+    <div className="bg-slate-900/50 hover:bg-slate-800/80 transition-colors border border-slate-700/50 p-5 rounded-2xl">
+      <div className="flex justify-between items-start gap-4 mb-3">
+        <p className="text-slate-200 font-medium leading-relaxed">{question.question}</p>
+        <span className={`text-xs font-semibold px-2 py-1 rounded-full border whitespace-nowrap ${badgeColor}`}>
+          {question.difficulty}
+        </span>
+      </div>
+      
+      {question.hint && (
+        <div className="mt-4 pt-4 border-t border-slate-700/50">
+          <button
+            onClick={() => setShowHint(!showHint)}
+            className="text-sm font-medium text-purple-400 hover:text-purple-300 transition-colors flex items-center gap-1"
+          >
+            {showHint ? "Hide Hint" : "Show Hint"}
+          </button>
+          
+          {showHint && (
+            <div className="mt-2 text-sm text-slate-300 bg-black/40 p-3 rounded-xl italic">
+              💡 {question.hint}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default InterviewPrep;

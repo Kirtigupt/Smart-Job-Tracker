@@ -27,6 +27,7 @@ app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/jobs', require('./routes/jobRoutes'));
 app.use('/api/resume', require('./routes/resumeRoutes'));
 app.use('/api/prep', require('./routes/prepRoutes'));
+app.use('/api/interview', require('./routes/interviewRoutes'));
 
 // Health check
 app.get('/api/health', (req, res) => {
