@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 const InterviewFeedback = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { evaluation, role, timeElapsed } = location.state || {};
+  const { evaluation, role, timeElapsed, emotionStats } = location.state || {};
 
   if (!evaluation) {
     return (
@@ -84,6 +84,42 @@ const InterviewFeedback = () => {
             {evaluation.summary}
           </p>
         </div>
+
+        {/* Behavioral Analysis (Webcam Data) */}
+        {emotionStats && (
+          <div className="bg-slate-800/60 border border-slate-700/50 p-8 rounded-3xl shadow-xl mb-10">
+            <h2 className="text-2xl font-bold mb-6 flex items-center gap-2 text-slate-200">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-indigo-400"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+              Behavioral Analysis (Webcam Tracking)
+            </h2>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+              <div className="bg-slate-900/60 p-4 rounded-2xl border border-slate-700/50">
+                <p className="text-xs text-slate-400 font-bold uppercase mb-2">Focus & Eye Contact</p>
+                <div className="flex items-end gap-2">
+                  <span className="text-3xl font-extrabold text-blue-400">{emotionStats.focusLevel}%</span>
+                </div>
+              </div>
+              <div className="bg-slate-900/60 p-4 rounded-2xl border border-slate-700/50">
+                <p className="text-xs text-slate-400 font-bold uppercase mb-2">Positivity / Smile Rate</p>
+                <div className="flex items-end gap-2">
+                  <span className="text-3xl font-extrabold text-emerald-400">{emotionStats.smileFrequency}%</span>
+                </div>
+              </div>
+              <div className="bg-slate-900/60 p-4 rounded-2xl border border-slate-700/50">
+                <p className="text-xs text-slate-400 font-bold uppercase mb-2">Micro-Nervousness</p>
+                <div className="flex items-end gap-2">
+                  <span className="text-3xl font-extrabold text-red-400">{emotionStats.nervousness}%</span>
+                </div>
+              </div>
+              <div className="bg-slate-900/60 p-4 rounded-2xl border border-slate-700/50">
+                <p className="text-xs text-slate-400 font-bold uppercase mb-2">Avg Visual Confidence</p>
+                <div className="flex items-end gap-2">
+                  <span className="text-3xl font-extrabold text-purple-400">{emotionStats.avgConfidence}%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Strengths & Weaknesses */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-10">

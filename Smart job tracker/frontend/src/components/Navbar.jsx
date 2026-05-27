@@ -4,7 +4,7 @@ import { AuthContext } from '../context/AuthContext';
 import { NotificationContext } from '../context/NotificationContext';
 import { 
   Briefcase, LayoutDashboard, FileText, LogOut, Menu, Settings, 
-  BookOpen, Bell, X, Calendar, Clock, CheckCircle2, AlertCircle 
+  BookOpen, Bell, X, Calendar, Clock, CheckCircle2, AlertCircle, Users, Map
 } from 'lucide-react';
 
 const Navbar = () => {
@@ -42,6 +42,7 @@ const Navbar = () => {
     { name: 'Jobs', path: '/jobs', icon: <Briefcase size={20} /> },
     { name: 'Resume AI', path: '/resume', icon: <FileText size={20} /> },
     { name: 'Interview Prep', path: '/interview-prep', icon: <BookOpen size={20} /> },
+    { name: 'Career Roadmap', path: '/roadmap', icon: <Map size={20} /> },
     { name: 'Settings', path: '/settings', icon: <Settings size={20} /> },
   ];
 
@@ -53,7 +54,7 @@ const Navbar = () => {
         <div className="bg-blue-500 p-2 rounded-lg">
           <Briefcase size={24} className="text-white" />
         </div>
-        <span className="text-xl font-bold text-white hidden sm:block">SmartTracker</span>
+        <span className="text-xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400 hidden sm:block tracking-wide">AIHireX</span>
       </div>
 
       <div className="hidden md:flex items-center gap-1 bg-slate-800/50 p-1 rounded-xl">
@@ -214,6 +215,17 @@ const Navbar = () => {
           <p className="text-sm font-medium text-slate-200">{user.name}</p>
           <p className="text-xs text-slate-400">{user.email}</p>
         </div>
+        
+        <div className="h-8 w-px bg-slate-700 mx-2 hidden sm:block"></div>
+        
+        <Link 
+          to="/recruiter" 
+          className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded-lg hover:bg-emerald-500/20 transition-all font-semibold text-sm shadow-[0_0_10px_rgba(16,185,129,0.1)]"
+        >
+          <Users size={16} />
+          Recruiter Portal
+        </Link>
+        
         <button
           onClick={handleLogout}
           className="p-2 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"

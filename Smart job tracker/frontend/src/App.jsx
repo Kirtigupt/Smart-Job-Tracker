@@ -13,6 +13,8 @@ import InterviewPrep from './pages/InterviewPrep';
 import InterviewSession from './pages/InterviewSession';
 import InterviewFeedback from './pages/InterviewFeedback';
 import Settings from './pages/Settings';
+import AdminDashboard from './pages/AdminDashboard';
+import CareerRoadmap from './pages/CareerRoadmap';
 
 function App() {
   return (
@@ -90,6 +92,19 @@ function App() {
                 }
               />
               <Route
+                path="/roadmap"
+                element={
+                  <ProtectedRoute>
+                    <div className="flex flex-col min-h-screen">
+                      <Navbar />
+                      <main className="flex-1 pb-10">
+                        <CareerRoadmap />
+                      </main>
+                    </div>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
                 path="/interview-session"
                 element={
                   <ProtectedRoute>
@@ -110,6 +125,19 @@ function App() {
                       <Navbar />
                       <main className="flex-1 pb-10">
                         <InterviewFeedback />
+                      </main>
+                    </div>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/recruiter"
+                element={
+                  <ProtectedRoute>
+                    <div className="flex flex-col min-h-screen">
+                      <Navbar />
+                      <main className="flex-1 pb-10">
+                        <AdminDashboard />
                       </main>
                     </div>
                   </ProtectedRoute>
