@@ -399,6 +399,11 @@ const InterviewSession = () => {
               <span className={`px-3 py-1 rounded-full text-xs font-bold border ${badgeVariants[currentQ.difficulty]}`}>
                 {currentQ.difficulty}
               </span>
+              {currentQ.company && (
+                <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-slate-300 border border-slate-600 uppercase tracking-wider flex items-center gap-1 shadow-inner">
+                  🏢 {currentQ.company}
+                </span>
+              )}
             </div>
 
             <h2 className="text-2xl font-semibold leading-relaxed text-slate-100 mb-8">

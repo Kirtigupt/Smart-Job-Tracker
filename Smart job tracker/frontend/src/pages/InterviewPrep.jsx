@@ -251,9 +251,16 @@ function QuestionCard({ question, badgeColor }) {
     <div className="bg-slate-900/50 hover:bg-slate-800/80 transition-colors border border-slate-700/50 p-5 rounded-2xl">
       <div className="flex justify-between items-start gap-4 mb-3">
         <p className="text-slate-200 font-medium leading-relaxed">{question.question}</p>
-        <span className={`text-xs font-semibold px-2 py-1 rounded-full border whitespace-nowrap ${badgeColor}`}>
-          {question.difficulty}
-        </span>
+        <div className="flex flex-col gap-2 items-end">
+          <span className={`text-xs font-semibold px-2 py-1 rounded-full border whitespace-nowrap ${badgeColor}`}>
+            {question.difficulty}
+          </span>
+          {question.company && (
+            <span className="text-[10px] font-bold px-2 py-1 bg-slate-800 text-slate-300 rounded border border-slate-600 whitespace-nowrap uppercase tracking-wider">
+              🏢 {question.company}
+            </span>
+          )}
+        </div>
       </div>
       
       {question.hint && (

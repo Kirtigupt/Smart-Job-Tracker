@@ -3,7 +3,8 @@ const mongoose = require('mongoose');
 const QuestionSchema = new mongoose.Schema({
   question: String,
   difficulty: String,
-  hint: String
+  hint: String,
+  company: String
 });
 
 const QuestionSetSchema = new mongoose.Schema({
