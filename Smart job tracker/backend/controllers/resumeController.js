@@ -5,101 +5,150 @@ const Resume = require('../models/Resume');
 // Smart local analysis when OpenAI key is not configured
 const getMockFeedback = (resumeText) => {
   const text = resumeText.toLowerCase();
+  
+  // Tech dictionaries mapped to domains
+  const techDomains = {
+    frontend: ['react', 'vue', 'angular', 'javascript', 'typescript', 'html', 'css', 'tailwind', 'redux', 'next.js', 'webpack'],
+    backend: ['node', 'express', 'python', 'django', 'flask', 'java', 'spring', 'c#', '.net', 'ruby', 'go', 'php', 'laravel'],
+    database: ['sql', 'mysql', 'postgresql', 'mongodb', 'redis', 'nosql', 'oracle', 'cassandra', 'dynamodb'],
+    devops: ['docker', 'kubernetes', 'aws', 'azure', 'gcp', 'jenkins', 'ci/cd', 'terraform', 'linux', 'bash', 'ansible'],
+    data_science: ['python', 'r', 'pandas', 'numpy', 'machine learning', 'deep learning', 'tensorflow', 'pytorch', 'sql', 'tableau']
+  };
 
-  // Score heuristics based on resume content
-  let score = 45;
-  if (text.includes('experience') || text.includes('work history')) score += 8;
-  if (text.includes('education') || text.includes('university') || text.includes('college')) score += 6;
-  if (text.includes('skills') || text.includes('technologies')) score += 6;
-  if (text.includes('project') || text.includes('portfolio')) score += 6;
-  if (text.length > 1500) score += 5;
-  if (text.length > 3000) score += 4;
-  let formattingScore = 50;
-  if (text.includes('github') || text.includes('linkedin')) formattingScore += 20;
-  if (text.includes('@') && (text.includes('.com') || text.includes('.in'))) formattingScore += 15; // email present
-  if (text.match(/\d{4}/)) formattingScore += 15; // has years
+  const allTechs = Object.values(techDomains).flat();
+  const matchedSkillsMap = new Map();
 
-  let experienceMatch = 40;
-  if (text.includes('experience') || text.includes('work history')) experienceMatch += 30;
-  if (text.match(/\d+%|\d+ percent|\d+ times|\d+x/)) experienceMatch += 30;
+  // 1. Extract actual skills present in the resume
+  allTechs.forEach(tech => {
+    // using word boundaries for exact match
+    const regex = new RegExp(`\\b${tech.replace('.', '\\.')}\\b`, 'g');
+    const matches = text.match(regex);
+    if (matches) {
+      matchedSkillsMap.set(tech, (matchedSkillsMap.get(tech) || 0) + matches.length);
+    }
+  });
 
-  let keywordOptimization = 50;
-  if (text.length > 1500) keywordOptimization += 25;
-  if (text.length > 3000) keywordOptimization += 20;
+  const matchedSkillsArray = Array.from(matchedSkillsMap.keys());
+  
+  // Infer Domain based on matched skills
+  const domainScores = { frontend: 0, backend: 0, database: 0, devops: 0, data_science: 0 };
+  matchedSkillsArray.forEach(skill => {
+    for (const [domain, skills] of Object.entries(techDomains)) {
+      if (skills.includes(skill)) domainScores[domain]++;
+    }
+  });
 
-  let skillsMatch = 50;
-  if (text.includes('skills') || text.includes('technologies')) skillsMatch += 25;
-  if (text.includes('project') || text.includes('portfolio')) skillsMatch += 20;
+  // Get top domain
+  const inferredDomain = Object.keys(domainScores).reduce((a, b) => domainScores[a] > domainScores[b] ? a : b);
+  
+  // Determine Skills Gap based on inferred domain
+  const requiredSkills = techDomains[inferredDomain];
+  let skillsGap = requiredSkills
+    .filter(skill => !matchedSkillsMap.has(skill))
+    .slice(0, 6)
+    .map(skill => ({ skill, importance: Math.floor(Math.random() * 3) + 7 })); // 7-9 importance
+
+  if (skillsGap.length === 0) {
+     // If they know everything in their domain, suggest devops/cloud as gap
+     skillsGap = techDomains.devops.filter(skill => !matchedSkillsMap.has(skill)).slice(0, 4).map(skill => ({ skill, importance: 8 }));
+  }
+
+  const matchedSkills = matchedSkillsArray
+    .slice(0, 10)
+    .map(skill => ({ skill, importance: Math.floor(Math.random() * 3) + 7 }));
+
+  // 2. Deep Section Parsing
+  const sectionAnalysis = [];
+  let formattingScore = 60; // base score
+
+  // Check Projects
+  if (text.includes('project') || text.includes('portfolio') || text.includes('github.com')) {
+    sectionAnalysis.push({ section: "Projects", status: "Good", comment: "Projects or portfolio links detected." });
+    formattingScore += 10;
+  } else {
+    sectionAnalysis.push({ section: "Projects", status: "Missing", comment: "No distinct projects section or portfolio links found." });
+  }
+
+  // Check Experience & Metrics
+  const hasExperience = text.includes('experience') || text.includes('work history') || text.includes('employment');
+  const metricsCount = (text.match(/\d+%|\d+ percent|\$\d+|\d+x/g) || []).length;
+  
+  if (hasExperience) {
+    if (metricsCount >= 3) {
+      sectionAnalysis.push({ section: "Experience", status: "Good", comment: `Experience is well-quantified with ${metricsCount} metrics detected.` });
+      formattingScore += 15;
+    } else if (metricsCount > 0) {
+      sectionAnalysis.push({ section: "Experience", status: "Weak", comment: "Experience is present but lacks sufficient quantifiable metrics (%, $, etc)." });
+      formattingScore += 5;
+    } else {
+      sectionAnalysis.push({ section: "Experience", status: "Weak", comment: "Experience is completely missing measurable achievements." });
+    }
+  } else {
+    sectionAnalysis.push({ section: "Experience", status: "Missing", comment: "No professional experience section found." });
+    formattingScore -= 10;
+  }
+
+  // Check Education
+  if (text.includes('education') || text.includes('university') || text.includes('college') || text.includes('degree') || text.includes('bachelor')) {
+    sectionAnalysis.push({ section: "Education", status: "Good", comment: "Education section is present." });
+    formattingScore += 10;
+  } else {
+    sectionAnalysis.push({ section: "Education", status: "Missing", comment: "Consider adding an Education section." });
+  }
+
+  // Check Certifications
+  if (text.includes('certification') || text.includes('certificate') || text.includes('certified')) {
+    sectionAnalysis.push({ section: "Certifications", status: "Good", comment: "Certifications are included." });
+    formattingScore += 5;
+  }
+
+  // 3. Dynamic Scoring
+  const actionVerbs = ['developed', 'led', 'architected', 'optimized', 'managed', 'created', 'built', 'improved', 'reduced', 'increased', 'designed', 'implemented'];
+  const verbsCount = actionVerbs.reduce((acc, verb) => acc + (text.split(verb).length - 1), 0);
+
+  let experienceMatch = hasExperience ? 40 : 20;
+  experienceMatch += Math.min(verbsCount * 5, 30);
+  experienceMatch += Math.min(metricsCount * 10, 30);
+
+  let keywordOptimization = 40;
+  keywordOptimization += Math.min(matchedSkillsArray.length * 5, 40);
+  if (text.length > 2000) keywordOptimization += 10;
+  if (text.length > 3500) keywordOptimization += 10;
+
+  let skillsMatch = 40;
+  skillsMatch += Math.min(matchedSkillsArray.length * 6, 60);
 
   formattingScore = Math.min(formattingScore, 100);
   experienceMatch = Math.min(experienceMatch, 100);
   keywordOptimization = Math.min(keywordOptimization, 100);
   skillsMatch = Math.min(skillsMatch, 100);
 
-  score = Math.floor((formattingScore + experienceMatch + keywordOptimization + skillsMatch) / 4);
+  const score = Math.floor((formattingScore + experienceMatch + keywordOptimization + skillsMatch) / 4);
 
-  // Skill gap detection based on common tech skills
-  const commonSkills = [
-    'docker', 'kubernetes', 'aws', 'azure', 'gcp',
-    'typescript', 'graphql', 'redis', 'postgresql',
-    'ci/cd', 'system design', 'rest api', 'microservices'
-  ];
-  
-  const skillsGap = commonSkills
-    .filter(skill => !text.includes(skill))
-    .slice(0, 6)
-    .map(skill => ({ skill, importance: Math.floor(Math.random() * 3) + 7 })); // 7-9 importance
-    
-  const matchedSkills = commonSkills
-    .filter(skill => text.includes(skill))
-    .map(skill => ({ skill, importance: Math.floor(Math.random() * 3) + 7 }));
-
-
-  // Section Analysis
-  const sectionAnalysis = [];
-  
-  if (text.includes('project') || text.includes('portfolio')) {
-    sectionAnalysis.push({ section: "Projects", status: "Good", comment: "Projects section is present." });
-  } else {
-    sectionAnalysis.push({ section: "Projects", status: "Missing", comment: "No projects section detected." });
-  }
-
-  if (text.includes('experience') || text.includes('work history')) {
-    if (text.match(/\d+%|\d+ percent|\d+ times|\d+x/)) {
-      sectionAnalysis.push({ section: "Experience", status: "Good", comment: "Experience section includes measurable achievements." });
-    } else {
-      sectionAnalysis.push({ section: "Experience", status: "Weak", comment: "Experience lacks measurable achievements (quantifiable metrics)." });
-    }
-  } else {
-    sectionAnalysis.push({ section: "Experience", status: "Missing", comment: "No professional experience section found." });
-  }
-
-  if (text.includes('certification') || text.includes('certificate')) {
-    sectionAnalysis.push({ section: "Certifications", status: "Good", comment: "Certifications are included." });
-  } else {
-    sectionAnalysis.push({ section: "Certifications", status: "Missing", comment: "Consider adding relevant certifications if applicable." });
-  }
-
-  if (text.includes('skills') || text.includes('technologies')) {
-    sectionAnalysis.push({ section: "Skills", status: "Good", comment: "Skills section is well-defined." });
-  } else {
-    sectionAnalysis.push({ section: "Skills", status: "Missing", comment: "A dedicated skills section is missing." });
-  }
-
-  // Contextual suggestions
+  // 4. Contextual Suggestions
   const suggestions = [];
-  if (!text.includes('summary') && !text.includes('objective')) {
-    suggestions.push('Add a compelling professional summary at the top (2-3 lines) tailored to the role you\'re applying for.');
+  if (metricsCount === 0) {
+    suggestions.push('Your experience section lacks numbers. Quantify your achievements (e.g., "Increased performance by 40%", "Saved $10k").');
+  } else if (metricsCount < 3) {
+    suggestions.push(`We only found ${metricsCount} metrics. Try adding more quantifiable results to your bullet points.`);
   }
-  if (!text.match(/\d+%|\d+ percent|\d+ times|\d+x/)) {
-    suggestions.push('Quantify your achievements with numbers (e.g., "Increased performance by 40%", "Managed a team of 5").');
+  
+  if (verbsCount < 5) {
+    suggestions.push('Start more bullet points with strong action verbs like "Architected", "Optimized", or "Implemented".');
   }
-  if (!text.includes('github') && !text.includes('linkedin') && !text.includes('portfolio')) {
-    suggestions.push('Add links to your GitHub, LinkedIn profile, or personal portfolio to showcase your work.');
+  
+  if (matchedSkillsArray.length < 5) {
+    suggestions.push('ATS systems scan for hard skills. Make sure you explicitly list the frameworks and languages you know.');
   }
-  suggestions.push('Use strong action verbs at the start of each bullet point: "Developed", "Architected", "Led", "Optimized", "Automated".');
-  suggestions.push('Tailor your resume keywords to match the job description for better ATS match scores.');
-  suggestions.push('Keep your resume to 1-2 pages. Use consistent formatting and a clean, single-column layout for best ATS compatibility.');
+
+  if (!text.includes('linkedin.com')) {
+    suggestions.push('Consider adding a link to your LinkedIn profile in the header.');
+  }
+
+  if (suggestions.length === 0) {
+    suggestions.push('Your resume looks very strong! Ensure your formatting is clean and strictly single-column for the best ATS compatibility.');
+    suggestions.push('Tailor your bullet points specifically to the job description you are applying for.');
+  }
 
   return { 
     score, 
