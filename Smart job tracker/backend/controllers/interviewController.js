@@ -23,7 +23,8 @@ exports.generateQuestions = async (req, res) => {
     }`;
 
     if (!process.env.OPENAI_API_KEY) {
-      return res.status(500).json({ error: 'OpenAI API key not configured.' });
+      console.log('OpenAI API key missing. Falling back to mock data.');
+      throw { status: 429, error: { code: 'missing_key' } };
     }
 
     const openai = new OpenAI({
@@ -183,7 +184,8 @@ exports.evaluateAnswers = async (req, res) => {
     }`;
 
     if (!process.env.OPENAI_API_KEY) {
-      return res.status(500).json({ error: 'OpenAI API key not configured.' });
+      console.log('OpenAI API key missing. Falling back to mock session data.');
+      throw { status: 429, error: { code: 'missing_key' } };
     }
 
     const openai = new OpenAI({
