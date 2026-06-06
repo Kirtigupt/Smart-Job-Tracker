@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import api from "../services/api";
 
 export default function InterviewGenerator() {
   const [role, setRole] = useState("");
@@ -19,18 +20,8 @@ export default function InterviewGenerator() {
     setData(null);
 
     try {
-      const response = await fetch("http://localhost:5000/api/interview/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role, experience, techStack }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to generate questions");
-      }
-
-      const result = await response.json();
-      setData(result);
+      const response = await api.post("/interview/generate", { role, experience, techStack });
+      setData(response.data);
     } catch (err) {
       setError(err.message || "An error occurred.");
     } finally {
