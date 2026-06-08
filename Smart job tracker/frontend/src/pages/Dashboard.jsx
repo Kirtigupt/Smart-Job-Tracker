@@ -3,7 +3,8 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend
 } from 'recharts';
-import { Briefcase, Target, Award, AlertCircle, Lightbulb, Edit2, Check, Calendar, Clock, Building2 } from 'lucide-react';
+import { Briefcase, Target, Award, AlertCircle, Lightbulb, Edit2, Check, Calendar, Clock, Building2, PenTool } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import api from '../services/api';
 
 const CountdownTimer = ({ targetDate }) => {
@@ -291,22 +292,36 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* AI Insights */}
-      {insights.length > 0 && (
-        <div className="glass-card border-l-4 border-l-blue-500 bg-blue-500/5">
-          <h3 className="text-lg font-semibold text-blue-400 mb-3 flex items-center gap-2">
-            <Lightbulb size={20} /> Smart Insights
+      {/* AI Insights & Actions */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {insights.length > 0 && (
+          <div className="glass-card border-l-4 border-l-blue-500 bg-blue-500/5">
+            <h3 className="text-lg font-semibold text-blue-400 mb-3 flex items-center gap-2">
+              <Lightbulb size={20} /> Smart Insights
+            </h3>
+            <ul className="space-y-2">
+              {insights.map((insight, idx) => (
+                <li key={idx} className="text-slate-300 flex items-start gap-2">
+                  <span className="text-blue-500 mt-1">•</span>
+                  <span>{insight}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="glass-card border-l-4 border-l-emerald-500 bg-emerald-500/5 flex flex-col justify-center">
+          <h3 className="text-lg font-semibold text-emerald-400 mb-2 flex items-center gap-2">
+            <PenTool size={20} /> AI-Powered Resume Builder
           </h3>
-          <ul className="space-y-2">
-            {insights.map((insight, idx) => (
-              <li key={idx} className="text-slate-300 flex items-start gap-2">
-                <span className="text-blue-500 mt-1">•</span>
-                <span>{insight}</span>
-              </li>
-            ))}
-          </ul>
+          <p className="text-slate-300 mb-4 text-sm">
+            Build an ATS-optimized resume from scratch and seamlessly inject it into your upcoming Mock Interviews for highly personalized technical questions.
+          </p>
+          <Link to="/resume-builder" className="inline-block text-center px-4 py-2 bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 font-semibold rounded-lg transition-colors border border-emerald-500/30">
+            Build New Resume
+          </Link>
         </div>
-      )}
+      </div>
     </div>
   );
 };

@@ -520,3 +520,107 @@ exports.getRecommendations = async (req, res) => {
     return res.status(500).json({ message: 'Server error fetching learning recommendations.' });
   }
 };
+
+// @desc    Build, save and analyze a resume from JSON
+// @route   POST /api/resume/build
+// @access  Private
+exports.buildAndAnalyzeResume = async (req, res) => {
+  try {
+    const { personalInfo, education, experience, projects, skills, certifications, analyze } = req.body;
+
+    // Convert structured data to text for analysis
+    let resumeText = `${personalInfo?.fullName || ''} ${personalInfo?.summary || ''}\n`;
+    if (skills) resumeText += `Skills: ${skills.join(', ')}\n`;
+    if (experience) {
+      experience.forEach(exp => {
+        resumeText += `${exp.role} at ${exp.company} (${exp.duration}): ${exp.description}\n`;
+      });
+    }
+    if (projects) {
+      projects.forEach(proj => {
+        resumeText += `${proj.title} (${proj.techStack}): ${proj.description}\n`;
+      });
+    }
+    if (education) {
+      education.forEach(ed => {
+        resumeText += `${ed.degree} from ${ed.institution}\n`;
+      });
+    }
+
+    let aiFeedback = {
+      score: 0,
+      breakdown: { skillsMatch: 0, keywordOptimization: 0, experienceMatch: 0, formattingScore: 0 },
+      sectionAnalysis: [],
+      skillsGap: [],
+      matchedSkills: [],
+      suggestions: []
+    };
+
+    if (analyze && resumeText.trim().length > 50) {
+      const apiKey = process.env.OPENAI_API_KEY;
+      if (apiKey && apiKey !== 'your_openai_api_key_here' && apiKey.startsWith('sk-')) {
+        try {
+          const { OpenAI } = require('openai');
+          const openai = new OpenAI({ apiKey });
+
+          const prompt = `You are an expert ATS (Applicant Tracking System) analyst and senior career coach.
+Carefully review the following resume and respond with a JSON object containing exactly these five keys:
+- "score": integer from 0-100 representing overall ATS readiness.
+- "breakdown": an object with four integer keys from 0-100: "skillsMatch", "keywordOptimization", "experienceMatch", "formattingScore".
+- "sectionAnalysis": an array of objects checking for "Projects", "Experience", "Certifications", and "Skills". Each object must have "section" (string), "status" (string: "Good", "Weak", "Missing"), and "comment" (short string explaining why, e.g. "No measurable achievements").
+- "skillsGap": array of objects { "skill": "string", "importance": integer 1-10 } listing important skills/technologies that are missing from the resume.
+- "matchedSkills": array of objects { "skill": "string", "importance": integer 1-10 } listing important skills/technologies that are present in the resume.
+- "suggestions": array of up to 6 specific, actionable strings to improve the resume.
+
+Resume:
+---
+${resumeText.substring(0, 4500)}
+---
+
+Respond with ONLY valid JSON. No markdown. No extra text.`;
+
+          const response = await openai.chat.completions.create({
+            model: 'gpt-3.5-turbo',
+            messages: [{ role: 'user', content: prompt }],
+            temperature: 0.4,
+            max_tokens: 600,
+          });
+
+          const content = response.choices[0].message.content.trim();
+          const jsonStr = content.replace(/^```json?\s*/i, '').replace(/\s*```$/i, '').trim();
+          aiFeedback = JSON.parse(jsonStr);
+        } catch (aiError) {
+          console.warn('OpenAI failed, falling back to local analysis:', aiError.message);
+          aiFeedback = getMockFeedback(resumeText);
+        }
+      } else {
+        aiFeedback = getMockFeedback(resumeText);
+      }
+    }
+
+    // Save to DB
+    const savedResume = await Resume.create({
+      user: req.user.id,
+      fileName: 'Built Resume - ' + new Date().toLocaleDateString(),
+      isBuilt: true,
+      personalInfo,
+      education,
+      experience,
+      projects,
+      skills,
+      certifications,
+      parsedText: resumeText,
+      score: aiFeedback.score || 0,
+      breakdown: aiFeedback.breakdown,
+      sectionAnalysis: aiFeedback.sectionAnalysis,
+      skillsGap: aiFeedback.skillsGap,
+      matchedSkills: aiFeedback.matchedSkills,
+      suggestions: aiFeedback.suggestions
+    });
+
+    res.status(201).json(savedResume);
+  } catch (error) {
+    console.error('Build Resume Error:', error);
+    res.status(500).json({ message: 'Server error saving built resume.' });
+  }
+};

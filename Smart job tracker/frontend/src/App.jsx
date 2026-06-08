@@ -16,6 +16,7 @@ import Settings from './pages/Settings';
 import AdminDashboard from './pages/AdminDashboard';
 import CareerRoadmap from './pages/CareerRoadmap';
 import PerformanceDashboard from './pages/PerformanceDashboard';
+import ResumeBuilder from './pages/ResumeBuilder';
 
 function App() {
   return (
@@ -61,6 +62,19 @@ function App() {
                       <Navbar />
                       <main className="flex-1 pb-10">
                         <ResumeUpload />
+                      </main>
+                    </div>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/resume-builder"
+                element={
+                  <ProtectedRoute>
+                    <div className="flex flex-col min-h-screen">
+                      <Navbar />
+                      <main className="flex-1 pb-10">
+                        <ResumeBuilder />
                       </main>
                     </div>
                   </ProtectedRoute>

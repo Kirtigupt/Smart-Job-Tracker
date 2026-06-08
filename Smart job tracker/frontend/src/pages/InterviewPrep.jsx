@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import api from '../services/api';
 
@@ -11,7 +11,22 @@ const InterviewPrep = () => {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [openCategory, setOpenCategory] = useState(null);
+  const [targetCompany, setTargetCompany] = useState("");
+  const [resumes, setResumes] = useState([]);
+  const [selectedResumeId, setSelectedResumeId] = useState("");
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const fetchResumes = async () => {
+      try {
+        const response = await api.get('/resume/history');
+        setResumes(response.data || []);
+      } catch (err) {
+        console.error('Failed to load resumes:', err);
+      }
+    };
+    fetchResumes();
+  }, []);
 
   const handleGenerate = async (e) => {
     e.preventDefault();
@@ -24,7 +39,14 @@ const InterviewPrep = () => {
     setData(null);
 
     try {
-      const response = await api.post("/interview/generate", { role, experience, techStack, numQuestions });
+      const response = await api.post("/interview/generate", { 
+        role, 
+        experience, 
+        techStack, 
+        numQuestions,
+        targetCompany,
+        resumeId: selectedResumeId
+      });
       setData(response.data);
     } catch (err) {
       setError(err.response?.data?.error || err.message || "An error occurred.");
@@ -104,6 +126,47 @@ const InterviewPrep = () => {
                 onChange={(e) => setNumQuestions(e.target.value)}
                 className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all text-white"
               />
+            </div>
+
+            <div className="flex flex-col space-y-2 md:col-span-2">
+              <label htmlFor="targetCompany" className="font-medium text-slate-300">Target Company (Optional)</label>
+              <select
+                id="targetCompany"
+                value={targetCompany}
+                onChange={(e) => setTargetCompany(e.target.value)}
+                className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all text-white appearance-none"
+                style={{ backgroundColor: 'rgb(15, 23, 42)' }}
+              >
+                <option value="">General (No specific company)</option>
+                <option value="Google">Google</option>
+                <option value="Amazon">Amazon</option>
+                <option value="Microsoft">Microsoft</option>
+                <option value="Meta">Meta</option>
+                <option value="Apple">Apple</option>
+                <option value="Netflix">Netflix</option>
+                <option value="TCS">TCS</option>
+                <option value="Infosys">Infosys</option>
+                <option value="Accenture">Accenture</option>
+                <option value="Wipro">Wipro</option>
+              </select>
+            </div>
+
+            <div className="flex flex-col space-y-2 md:col-span-2">
+              <label htmlFor="selectedResumeId" className="font-medium text-slate-300">Link Resume Context</label>
+              <select
+                id="selectedResumeId"
+                value={selectedResumeId}
+                onChange={(e) => setSelectedResumeId(e.target.value)}
+                className="px-4 py-3 bg-slate-900/50 border border-slate-700/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all text-white appearance-none"
+                style={{ backgroundColor: 'rgb(15, 23, 42)' }}
+              >
+                <option value="">None (Generic Questions)</option>
+                {resumes.map(r => (
+                  <option key={r._id} value={r._id}>
+                    {r.isBuilt ? 'Built: ' : 'Uploaded: '} {r.fileName} - Score: {r.score}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="md:col-span-4 flex flex-col sm:flex-row items-center justify-between mt-4">

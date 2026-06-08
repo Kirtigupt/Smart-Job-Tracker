@@ -1,25 +1,36 @@
 const { OpenAI } = require('openai');
 const QuestionSet = require('../models/QuestionSet');
 const InterviewResult = require('../models/InterviewResult');
+const Resume = require('../models/Resume');
 
 exports.generateQuestions = async (req, res) => {
-  const { role, experience, techStack, numQuestions = 10 } = req.body;
+  const { role, experience, techStack, numQuestions = 10, targetCompany, resumeId } = req.body;
 
   if (!role || !experience) {
     return res.status(400).json({ error: 'Role and experience are required.' });
   }
 
   try {
+    let resumeContext = '';
+    if (resumeId) {
+      const resume = await Resume.findById(resumeId);
+      if (resume && resume.parsedText) {
+        resumeContext = `\nCANDIDATE RESUME CONTEXT (Use this to ask highly personalized questions about their specific projects and experience):\n${resume.parsedText.substring(0, 3000)}\n`;
+      }
+    }
+
+    const companyContext = targetCompany ? `Specifically target interview patterns and questions frequently asked at ${targetCompany}.` : 'Provide real-world, commonly asked interview questions inspired by top tech companies (like Google, Amazon, Microsoft, TCS, etc.).';
 
     const prompt = `Generate exactly ${numQuestions} interview questions per category for a ${experience} level ${role}. 
     Tech stack: ${techStack || 'general'}.
-    Instead of generic questions, provide real-world, commonly asked interview questions inspired by top tech companies (like Google, Amazon, Microsoft, TCS, etc.). 
+    ${companyContext}
+    ${resumeContext}
     Return a JSON object with the following structure:
     {
-      "technical": [{ "question": "...", "difficulty": "...", "hint": "...", "company": "Google" }],
-      "hr": [{ "question": "...", "difficulty": "...", "hint": "...", "company": "Amazon" }],
-      "behavioral": [{ "question": "...", "difficulty": "...", "hint": "...", "company": "Microsoft" }],
-      "systemDesign": [{ "question": "...", "difficulty": "...", "hint": "...", "company": "Meta" }]
+      "technical": [{ "question": "...", "difficulty": "...", "hint": "...", "company": "${targetCompany || 'Google'}" }],
+      "hr": [{ "question": "...", "difficulty": "...", "hint": "...", "company": "${targetCompany || 'Amazon'}" }],
+      "behavioral": [{ "question": "...", "difficulty": "...", "hint": "...", "company": "${targetCompany || 'Microsoft'}" }],
+      "systemDesign": [{ "question": "...", "difficulty": "...", "hint": "...", "company": "${targetCompany || 'Meta'}" }]
     }`;
 
     if (!process.env.OPENAI_API_KEY) {
