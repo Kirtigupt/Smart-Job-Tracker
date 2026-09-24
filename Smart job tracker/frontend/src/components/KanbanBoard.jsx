@@ -3,7 +3,7 @@ import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { MapPin, Laptop, DollarSign, GraduationCap, Calendar, Edit2, Trash2, Link, Globe, ExternalLink, Star } from 'lucide-react';
 
 const KanbanBoard = ({ jobs, handleStatusChange, openEditModal, handleDelete, toggleBookmark }) => {
-  const columns = ['Applied', 'Interview', 'Offer', 'Rejected'];
+  const columns = ['Saved', 'Interested', 'Applied', 'Interview Scheduled', 'Interview Completed', 'Offer Received', 'Rejected', 'Accepted'];
 
   const onDragEnd = (result) => {
     const { destination, source, draggableId } = result;
@@ -22,10 +22,14 @@ const KanbanBoard = ({ jobs, handleStatusChange, openEditModal, handleDelete, to
 
   const getStatusColor = (status) => {
     switch (status) {
+      case 'Saved': return 'bg-slate-500/20 text-slate-400 border-slate-500/30';
+      case 'Interested': return 'bg-purple-500/20 text-purple-400 border-purple-500/30';
       case 'Applied': return 'bg-blue-500/20 text-blue-400 border-blue-500/30';
-      case 'Interview': return 'bg-amber-500/20 text-amber-400 border-amber-500/30';
-      case 'Offer': return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30';
+      case 'Interview Scheduled': return 'bg-amber-500/20 text-amber-400 border-amber-500/30';
+      case 'Interview Completed': return 'bg-orange-500/20 text-orange-400 border-orange-500/30';
+      case 'Offer Received': return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30';
       case 'Rejected': return 'bg-red-500/20 text-red-400 border-red-500/30';
+      case 'Accepted': return 'bg-teal-500/20 text-teal-400 border-teal-500/30';
       default: return 'bg-slate-500/20 text-slate-400 border-slate-500/30';
     }
   };

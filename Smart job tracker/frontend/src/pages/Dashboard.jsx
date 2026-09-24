@@ -1,52 +1,49 @@
-import { useState, useEffect } from 'react';
-import { 
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend
-} from 'recharts';
-import { Briefcase, Target, Award, AlertCircle, Lightbulb, Edit2, Check, Calendar, Clock, Building2, PenTool } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis } from 'recharts';
+import { Target, Activity, FileText, CheckCircle, TrendingUp, AlertCircle, ArrowRight, Download, Zap, BrainCircuit, Sparkles, BookOpen, GraduationCap, Briefcase } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
 
-const CountdownTimer = ({ targetDate }) => {
-  const [timeLeft, setTimeLeft] = useState('');
+const CircularProgress = ({ value, label, color }) => {
+  const radius = 45;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference - (value / 100) * circumference;
 
-  useEffect(() => {
-    const calculateTimeLeft = () => {
-      const difference = new Date(targetDate) - new Date();
-      if (difference <= 0) return 'Interview Time!';
-      
-      const days = Math.floor(difference / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((difference / (1000 * 60 * 60)) % 24);
-      const minutes = Math.floor((difference / 1000 / 60) % 60);
-      
-      if (days > 0) return `${days}d ${hours}h left`;
-      return `${hours}h ${minutes}m left`;
-    };
-
-    setTimeLeft(calculateTimeLeft());
-    const timer = setInterval(() => {
-      setTimeLeft(calculateTimeLeft());
-    }, 60000);
-
-    return () => clearInterval(timer);
-  }, [targetDate]);
-
-  return <span>{timeLeft}</span>;
+  return (
+    <div className="relative flex flex-col items-center justify-center">
+      <svg className="w-32 h-32 transform -rotate-90">
+        <circle cx="64" cy="64" r={radius} stroke="#1f2937" strokeWidth="10" fill="transparent" />
+        <circle
+          cx="64"
+          cy="64"
+          r={radius}
+          stroke={color}
+          strokeWidth="10"
+          fill="transparent"
+          strokeDasharray={circumference}
+          strokeDashoffset={strokeDashoffset}
+          className="transition-all duration-1000 ease-out"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+        <span className="text-3xl font-black text-white">{value}</span>
+      </div>
+      <span className="text-sm font-bold text-zinc-400 mt-2 uppercase tracking-wider">{label}</span>
+    </div>
+  );
 };
 
 const Dashboard = () => {
-  const [analytics, setAnalytics] = useState(null);
+  const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [isEditingGoal, setIsEditingGoal] = useState(false);
-  const [newGoal, setNewGoal] = useState('');
 
   useEffect(() => {
     const fetchAnalytics = async () => {
       try {
-        const res = await api.get('/jobs/analytics');
-        setAnalytics(res.data);
+        const res = await api.get('/analytics/progress');
+        setData(res.data);
       } catch (error) {
-        console.error('Failed to fetch analytics', error);
+        console.error('Failed to fetch unified analytics', error);
       } finally {
         setLoading(false);
       }
@@ -54,274 +51,200 @@ const Dashboard = () => {
     fetchAnalytics();
   }, []);
 
-  if (loading) return <div className="p-8 text-center text-slate-400">Loading dashboard...</div>;
-  if (!analytics) return <div className="p-8 text-center text-red-400">Failed to load data</div>;
-
-  const { totalApplications, statusCounts, interviewRate, successRate, trends, insights, upcomingInterviews } = analytics;
-
-  const handleUpdateGoal = async () => {
-    if (!newGoal || isNaN(newGoal) || Number(newGoal) <= 0) return;
+  const handleDownloadReport = async () => {
     try {
-      await api.put('/auth/profile', { weeklyGoal: Number(newGoal) });
-      setAnalytics(prev => ({ ...prev, weeklyGoal: Number(newGoal) }));
-      setIsEditingGoal(false);
+      const response = await api.get('/analytics/report', { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'Career_Report.pdf');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
     } catch (error) {
-      console.error('Failed to update weekly goal', error);
+      console.error('Failed to download report', error);
+      alert('Failed to generate report.');
     }
   };
 
-  const pieData = [
-    { name: 'Applied', value: statusCounts.applied, color: '#3b82f6' },
-    { name: 'Interview', value: statusCounts.interviews, color: '#f59e0b' },
-    { name: 'Offer', value: statusCounts.offers, color: '#10b981' },
-    { name: 'Rejected', value: statusCounts.rejections, color: '#ef4444' },
-  ].filter(item => item.value > 0);
-
-  const StatCard = ({ title, value, subtitle, icon: Icon, colorClass }) => (
-    <div className="glass-card flex items-center gap-4">
-      <div className={`p-4 rounded-xl ${colorClass}`}>
-        <Icon size={24} className="text-white" />
-      </div>
-      <div>
-        <p className="text-sm font-medium text-slate-400">{title}</p>
-        <h3 className="text-2xl font-bold text-slate-100">{value}</h3>
-        {subtitle && <p className="text-xs text-slate-500 mt-1">{subtitle}</p>}
-      </div>
+  if (loading) return (
+    <div className="flex flex-col items-center justify-center min-h-[60vh]">
+       <div className="w-16 h-16 border-4 border-emerald-500/20 border-t-emerald-500 rounded-full animate-spin mb-4"></div>
+       <p className="text-emerald-400 font-bold uppercase tracking-widest text-sm animate-pulse">Loading Command Center...</p>
     </div>
   );
 
+  if (!data) return <div className="p-8 text-center text-red-400">Failed to load analytics.</div>;
+
+  const { readinessScore, timelineData, skillIntelligence, roadmapStats, jobStats, aiInsights } = data;
+
+  // Radar data for skills
+  const radarData = [
+    { subject: 'ATS Resumes', A: timelineData[timelineData.length - 1]?.atsScore || 0, fullMark: 100 },
+    { subject: 'Interviews', A: timelineData[timelineData.length - 1]?.interviewScore || 0, fullMark: 100 },
+    { subject: 'Learning', A: roadmapStats.percentage || 0, fullMark: 100 },
+    { subject: 'Job Success', A: Math.min(jobStats.successRate * 5, 100) || 0, fullMark: 100 },
+    { subject: 'Skill Growth', A: skillIntelligence.skillGapReduction || 0, fullMark: 100 },
+  ];
+
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-white">Dashboard Overview</h1>
-        <p className="text-slate-400 mt-1">Track your job search progress</p>
-      </div>
-
-      {/* Top Widgets Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        {/* Weekly Goal Tracker */}
-        <div className="glass-card flex flex-col justify-center">
-          <div className="flex justify-between items-center mb-2">
-            <h3 className="text-lg font-semibold text-slate-200 flex items-center gap-2">
-              <Target size={20} className="text-blue-400" /> Weekly Goal Progress
-            </h3>
-            <div className="flex items-center gap-2">
-              {isEditingGoal ? (
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min="1"
-                    value={newGoal}
-                    onChange={(e) => setNewGoal(e.target.value)}
-                    className="bg-slate-800 border border-slate-600 rounded px-2 py-1 text-sm text-white w-16"
-                    autoFocus
-                  />
-                  <button onClick={handleUpdateGoal} className="text-emerald-400 hover:text-emerald-300">
-                    <Check size={16} />
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-slate-400">
-                    {analytics.appliedThisWeek} / {analytics.weeklyGoal} Jobs
-                  </span>
-                  <button 
-                    onClick={() => { setNewGoal(analytics.weeklyGoal); setIsEditingGoal(true); }}
-                    className="text-slate-400 hover:text-blue-400 transition-colors"
-                  >
-                    <Edit2 size={14} />
-                  </button>
-                </div>
-              )}
-            </div>
+    <div className="space-y-8 max-w-7xl mx-auto pb-20 text-slate-200">
+      
+      {/* Header */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-400 text-xs font-bold tracking-wider mb-2">
+            <Zap size={14} /> UNIFIED PROGRESS ENGINE
           </div>
-          <div className="w-full bg-slate-700/50 rounded-full h-3 mb-1 overflow-hidden">
-            <div 
-              className="bg-gradient-to-r from-blue-500 to-indigo-500 h-3 rounded-full transition-all duration-1000 ease-out"
-              style={{ width: `${Math.min((analytics.appliedThisWeek / (analytics.weeklyGoal || 1)) * 100, 100)}%` }}
-            ></div>
-          </div>
-          <p className="text-xs text-slate-500 text-right">
-            {analytics.appliedThisWeek >= analytics.weeklyGoal 
-              ? "Goal reached! Great job!" 
-              : `${analytics.weeklyGoal - analytics.appliedThisWeek} more to reach your weekly goal`}
-          </p>
+          <h1 className="text-3xl font-black text-white tracking-tight">Career Command Center</h1>
+          <p className="text-zinc-400 mt-1">Holistic tracking of your journey from learning to landing.</p>
         </div>
-
-        {/* Upcoming Interviews */}
-        <div className="glass-card flex flex-col">
-          <h3 className="text-lg font-semibold text-slate-200 mb-4 flex items-center gap-2">
-            <Calendar size={20} className="text-purple-400" /> Upcoming Interviews
-          </h3>
-          <div className="flex-1 overflow-y-auto space-y-3 max-h-[200px] pr-2 custom-scrollbar">
-            {upcomingInterviews && upcomingInterviews.length > 0 ? (
-              upcomingInterviews.map((interview, idx) => {
-                const interviewDate = new Date(interview.interviewDate);
-                const isWithin24h = (interviewDate - new Date()) < 24 * 60 * 60 * 1000 && (interviewDate - new Date()) > 0;
-                
-                return (
-                  <div 
-                    key={idx} 
-                    className={`p-3 rounded-lg border transition-colors ${
-                      isWithin24h 
-                        ? 'bg-purple-500/10 border-purple-500/50 shadow-[0_0_15px_rgba(168,85,247,0.15)]' 
-                        : 'bg-slate-800/50 border-slate-700'
-                    }`}
-                  >
-                    <div className="flex justify-between items-start mb-2">
-                      <div className="flex items-center gap-2">
-                        <Building2 size={16} className={isWithin24h ? "text-purple-400" : "text-slate-400"} />
-                        <span className="font-medium text-slate-200">{interview.company}</span>
-                      </div>
-                      <div className={`px-2 py-1 rounded text-xs font-semibold ${isWithin24h ? 'bg-purple-500/20 text-purple-300' : 'bg-slate-700 text-slate-300'}`}>
-                        <CountdownTimer targetDate={interview.interviewDate} />
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-4 text-sm text-slate-400">
-                      <div className="flex items-center gap-1">
-                        <Calendar size={14} />
-                        <span>{interviewDate.toLocaleDateString()}</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Clock size={14} />
-                        <span>{interviewDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <div className="h-full flex items-center justify-center text-slate-500 pb-4">
-                No upcoming interviews scheduled
-              </div>
-            )}
-          </div>
-        </div>
+        <button onClick={handleDownloadReport} className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-semibold transition-colors shadow-[0_0_15px_rgba(16,185,129,0.2)]">
+          <Download size={18} /> Monthly Report
+        </button>
       </div>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatCard 
-          title="Total Applications" 
-          value={totalApplications} 
-          icon={Briefcase} 
-          colorClass="bg-blue-500/20 text-blue-400"
-        />
-        <StatCard 
-          title="Interviews" 
-          value={statusCounts.interviews} 
-          subtitle={`${interviewRate}% interview rate`}
-          icon={Target} 
-          colorClass="bg-amber-500/20 text-amber-400"
-        />
-        <StatCard 
-          title="Offers" 
-          value={statusCounts.offers} 
-          subtitle={`${successRate}% success rate`}
-          icon={Award} 
-          colorClass="bg-emerald-500/20 text-emerald-400"
-        />
-        <StatCard 
-          title="Rejections" 
-          value={statusCounts.rejections} 
-          icon={AlertCircle} 
-          colorClass="bg-red-500/20 text-red-400"
-        />
-      </div>
-
-      {/* Charts Row */}
+      {/* Primary KPI Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Area Chart */}
-        <div className="glass-card lg:col-span-2">
-          <h3 className="text-lg font-semibold text-slate-200 mb-4">Application Trends</h3>
-          <div className="h-[300px]">
-            {trends.length > 0 ? (
+        
+        {/* Core Readiness */}
+        <div className="lg:col-span-1 bg-[#111113] border border-[#262626] rounded-2xl p-6 flex flex-col items-center justify-center relative overflow-hidden group">
+          <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/5 rounded-full blur-3xl -mr-10 -mt-10"></div>
+          <h2 className="text-lg font-bold text-white mb-6">Job Readiness Score</h2>
+          <CircularProgress 
+            value={readinessScore} 
+            label={aiInsights.readinessLabel} 
+            color={readinessScore >= 80 ? '#10b981' : readinessScore >= 50 ? '#f59e0b' : '#ef4444'} 
+          />
+          <p className="text-xs text-zinc-500 text-center mt-6">Calculated from your ATS, Interview, and Learning progression.</p>
+        </div>
+
+        {/* Growth Timeline Chart */}
+        <div className="lg:col-span-2 bg-[#111113] border border-[#262626] rounded-2xl p-6 relative">
+          <h2 className="text-lg font-bold text-white mb-6 flex items-center gap-2">
+            <TrendingUp className="text-blue-400" size={20} /> Longitudinal Growth Trajectory
+          </h2>
+          <div className="h-64 w-full">
+            {timelineData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={trends} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <AreaChart data={timelineData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <defs>
-                    <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
+                    <linearGradient id="colorReadiness" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
+                      <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-                  <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} />
-                  <Tooltip 
-                    contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }}
-                    itemStyle={{ color: '#e2e8f0' }}
-                  />
-                  <Area type="monotone" dataKey="total" name="Applications" stroke="#3b82f6" strokeWidth={3} fillOpacity={1} fill="url(#colorTotal)" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#262626" vertical={false} />
+                  <XAxis dataKey="date" stroke="#71717a" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis stroke="#71717a" fontSize={12} tickLine={false} axisLine={false} domain={[0, 100]} />
+                  <Tooltip contentStyle={{ backgroundColor: '#0a0a0a', borderColor: '#262626', borderRadius: '8px' }} />
+                  <Area type="monotone" dataKey="readinessScore" name="Readiness Score" stroke="#10b981" strokeWidth={3} fill="url(#colorReadiness)" />
+                  <Line type="monotone" dataKey="atsScore" name="ATS Score" stroke="#3b82f6" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="interviewScore" name="Interview Score" stroke="#a855f7" strokeWidth={2} dot={false} />
                 </AreaChart>
               </ResponsiveContainer>
             ) : (
-              <div className="h-full flex items-center justify-center text-slate-500">Not enough data to show trends</div>
+              <div className="h-full flex items-center justify-center text-zinc-500">No longitudinal data yet.</div>
             )}
           </div>
         </div>
 
-        {/* Pie Chart */}
-        <div className="glass-card">
-          <h3 className="text-lg font-semibold text-slate-200 mb-4">Application Status</h3>
-          <div className="h-[300px]">
-            {pieData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    innerRadius={60}
-                    outerRadius={90}
-                    paddingAngle={5}
-                    dataKey="value"
-                  >
-                    {pieData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip 
-                    contentStyle={{ backgroundColor: '#1e293b', border: 'none', borderRadius: '8px', color: '#fff' }}
-                    itemStyle={{ color: '#fff' }}
-                  />
-                  <Legend verticalAlign="bottom" height={36} />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-full flex items-center justify-center text-slate-500">No applications yet</div>
-            )}
-          </div>
-        </div>
       </div>
 
-      {/* AI Insights & Actions */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {insights.length > 0 && (
-          <div className="glass-card border-l-4 border-l-blue-500 bg-blue-500/5">
-            <h3 className="text-lg font-semibold text-blue-400 mb-3 flex items-center gap-2">
-              <Lightbulb size={20} /> Smart Insights
-            </h3>
-            <ul className="space-y-2">
-              {insights.map((insight, idx) => (
-                <li key={idx} className="text-slate-300 flex items-start gap-2">
-                  <span className="text-blue-500 mt-1">•</span>
-                  <span>{insight}</span>
-                </li>
-              ))}
-            </ul>
+      {/* Secondary Data Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        
+        {/* ATS Intelligence */}
+        <div className="bg-[#111113] border border-[#262626] rounded-2xl p-5 hover:border-blue-500/30 transition-colors">
+          <div className="flex justify-between items-start mb-4">
+            <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">ATS Health</p>
+            <FileText className="text-blue-400" size={18} />
           </div>
-        )}
-
-        <div className="glass-card border-l-4 border-l-emerald-500 bg-emerald-500/5 flex flex-col justify-center">
-          <h3 className="text-lg font-semibold text-emerald-400 mb-2 flex items-center gap-2">
-            <PenTool size={20} /> AI-Powered Resume Builder
-          </h3>
-          <p className="text-slate-300 mb-4 text-sm">
-            Build an ATS-optimized resume from scratch and seamlessly inject it into your upcoming Mock Interviews for highly personalized technical questions.
-          </p>
-          <Link to="/resume-builder" className="inline-block text-center px-4 py-2 bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 font-semibold rounded-lg transition-colors border border-emerald-500/30">
-            Build New Resume
-          </Link>
+          <h3 className="text-3xl font-black text-white">{timelineData[timelineData.length - 1]?.atsScore || 0}<span className="text-sm text-zinc-500">/100</span></h3>
+          <p className="text-xs text-blue-400 mt-2 flex items-center gap-1">Based on latest resume</p>
         </div>
+
+        {/* Skill Gap Reduction */}
+        <div className="bg-[#111113] border border-[#262626] rounded-2xl p-5 hover:border-emerald-500/30 transition-colors">
+          <div className="flex justify-between items-start mb-4">
+            <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Skill Gap Reduced</p>
+            <BrainCircuit className="text-emerald-400" size={18} />
+          </div>
+          <h3 className="text-3xl font-black text-white">{skillIntelligence.skillGapReduction}<span className="text-sm text-zinc-500">%</span></h3>
+          <p className="text-xs text-zinc-400 mt-2">{skillIntelligence.skillsMissing.length} skills still missing</p>
+        </div>
+
+        {/* Roadmap Progress */}
+        <div className="bg-[#111113] border border-[#262626] rounded-2xl p-5 hover:border-purple-500/30 transition-colors">
+          <div className="flex justify-between items-start mb-4">
+            <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Learning Progress</p>
+            <GraduationCap className="text-purple-400" size={18} />
+          </div>
+          <h3 className="text-3xl font-black text-white">{roadmapStats.percentage}<span className="text-sm text-zinc-500">%</span></h3>
+          <p className="text-xs text-zinc-400 mt-2">{roadmapStats.completedTopics} / {roadmapStats.totalTopics} topics mastered</p>
+        </div>
+
+        {/* Job Funnel */}
+        <div className="bg-[#111113] border border-[#262626] rounded-2xl p-5 hover:border-amber-500/30 transition-colors">
+          <div className="flex justify-between items-start mb-4">
+            <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Success Rate</p>
+            <Briefcase className="text-amber-400" size={18} />
+          </div>
+          <h3 className="text-3xl font-black text-white">{jobStats.successRate}<span className="text-sm text-zinc-500">%</span></h3>
+          <p className="text-xs text-zinc-400 mt-2">{jobStats.offers} offers from {jobStats.applied} apps</p>
+        </div>
+
       </div>
+
+      {/* Bottom Insights Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        {/* Radar Balance */}
+        <div className="bg-[#111113] border border-[#262626] rounded-2xl p-6">
+           <h2 className="text-sm font-bold text-white mb-4">Profile Balance</h2>
+           <div className="h-48 w-full flex items-center justify-center">
+             <ResponsiveContainer width="100%" height="100%">
+                <RadarChart cx="50%" cy="50%" outerRadius="80%" data={radarData}>
+                  <PolarGrid stroke="#262626" />
+                  <PolarAngleAxis dataKey="subject" tick={{ fill: '#a1a1aa', fontSize: 10 }} />
+                  <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
+                  <Radar name="You" dataKey="A" stroke="#10b981" fill="#10b981" fillOpacity={0.3} />
+                </RadarChart>
+             </ResponsiveContainer>
+           </div>
+        </div>
+
+        {/* AI Insights & Strengths */}
+        <div className="lg:col-span-2 bg-gradient-to-br from-[#111113] to-[#1a1a1d] border border-[#262626] rounded-2xl p-6 relative overflow-hidden">
+           <div className="absolute top-0 left-0 w-1 h-full bg-blue-500"></div>
+           <h2 className="text-lg font-bold text-white mb-6 flex items-center gap-2">
+             <Sparkles className="text-blue-400" size={20} /> Smart Recommendations
+           </h2>
+           
+           <div className="bg-black/50 p-4 rounded-xl border border-[#262626] mb-4">
+             <p className="text-zinc-300 text-sm leading-relaxed border-l-2 border-emerald-500 pl-3">
+               {aiInsights.recommendation}
+             </p>
+           </div>
+
+           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="bg-[#111113] border border-[#262626] rounded-xl p-4">
+                <p className="text-xs font-bold text-zinc-500 uppercase mb-2">Core Strengths</p>
+                <div className="flex flex-wrap gap-2">
+                  {aiInsights.strengths.map((s, i) => <span key={i} className="px-2 py-1 bg-emerald-500/10 text-emerald-400 rounded text-xs">{s}</span>)}
+                </div>
+              </div>
+              <div className="bg-[#111113] border border-[#262626] rounded-xl p-4">
+                <p className="text-xs font-bold text-zinc-500 uppercase mb-2">Key Weaknesses</p>
+                <div className="flex flex-wrap gap-2">
+                  {aiInsights.weaknesses.map((w, i) => <span key={i} className="px-2 py-1 bg-amber-500/10 text-amber-400 rounded text-xs">{w}</span>)}
+                </div>
+              </div>
+           </div>
+        </div>
+
+      </div>
+
     </div>
   );
 };

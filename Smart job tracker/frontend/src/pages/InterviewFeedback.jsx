@@ -25,6 +25,7 @@ const InterviewFeedback = () => {
           confidenceScore: evaluation.confidenceScore,
           strengths: evaluation.strengths,
           weaknesses: evaluation.weaknesses,
+          weakTopics: evaluation.weakTopics,
           feedback: evaluation.summary
         });
         setSaveStatus('saved');
@@ -110,6 +111,47 @@ const InterviewFeedback = () => {
           <p className="text-lg leading-relaxed text-slate-300">
             {evaluation.summary}
           </p>
+        </div>
+
+        {/* Data Sourcing Analytics */}
+        <div className="bg-slate-900/60 border border-slate-700/50 p-8 rounded-3xl shadow-xl mb-10">
+          <h2 className="text-2xl font-bold mb-6 flex items-center gap-2 text-slate-200">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-purple-400"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
+            True Attribution Sourcing
+          </h2>
+          <div className="flex flex-col md:flex-row items-center gap-6">
+            <div className="w-full md:w-1/2">
+              <div className="flex justify-between mb-2">
+                <span className="text-sm font-bold text-emerald-400">Directly Company-Attributed</span>
+                <span className="text-sm font-bold text-slate-300">{location.state?.companyAttributedCount || 0}</span>
+              </div>
+              <div className="flex justify-between mb-2">
+                <span className="text-sm font-bold text-blue-400">Generic Curated Datasets</span>
+                <span className="text-sm font-bold text-slate-300">{location.state?.genericCuratedCount || 0}</span>
+              </div>
+              <div className="flex justify-between mb-2">
+                <span className="text-sm font-bold text-purple-400">AI Personalization (Resume / Gaps)</span>
+                <span className="text-sm font-bold text-slate-300">{location.state?.aiQuestionCount || 0}</span>
+              </div>
+              
+              {(() => {
+                const total = (location.state?.companyAttributedCount || 0) + (location.state?.genericCuratedCount || 0) + (location.state?.aiQuestionCount || 1);
+                const w1 = ((location.state?.companyAttributedCount || 0) / total) * 100;
+                const w2 = ((location.state?.genericCuratedCount || 0) / total) * 100;
+                const w3 = ((location.state?.aiQuestionCount || 0) / total) * 100;
+                return (
+                  <div className="w-full bg-slate-800 rounded-full h-3 mt-4 overflow-hidden flex">
+                    <div className="bg-emerald-500 h-3 transition-all duration-500" style={{ width: `${w1}%` }}></div>
+                    <div className="bg-blue-500 h-3 transition-all duration-500" style={{ width: `${w2}%` }}></div>
+                    <div className="bg-purple-500 h-3 transition-all duration-500" style={{ width: `${w3}%` }}></div>
+                  </div>
+                );
+              })()}
+            </div>
+            <div className="w-full md:w-1/2 bg-slate-800/50 p-4 rounded-xl border border-slate-700/50 text-sm text-slate-400 leading-relaxed">
+              This interview relies on our strict <strong>3-Tier Priority System</strong>. Questions are explicitly matched to the company only when there is documented evidence. We fall back to generic rigorous prep questions or AI personalization only when specific company data is exhausted.
+            </div>
+          </div>
         </div>
 
         {/* Behavioral Analysis (Webcam Data) */}

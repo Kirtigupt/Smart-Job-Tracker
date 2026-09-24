@@ -16,8 +16,17 @@ const jobSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['Applied', 'Interview', 'Rejected', 'Offer'],
+    enum: ['Saved', 'Interested', 'Applied', 'Interview Scheduled', 'Interview Completed', 'Offer Received', 'Rejected', 'Accepted'],
     default: 'Applied'
+  },
+  jobListingId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'JobListing',
+    default: null
+  },
+  matchScore: {
+    type: Number,
+    default: null
   },
   dateApplied: {
     type: Date,

@@ -21,9 +21,25 @@ const userSchema = new mongoose.Schema({
     minlength: 6,
     select: false
   },
+  role: {
+    type: String,
+    enum: ['user', 'recruiter', 'admin'],
+    default: 'user'
+  },
+  companyName: {
+    type: String,
+    required: function() { return this.role === 'recruiter'; }
+  },
+  companyDetails: {
+    type: String
+  },
   weeklyGoal: {
     type: Number,
     default: 20
+  },
+  isAdmin: {
+    type: Boolean,
+    default: false
   }
 }, { timestamps: true });
 

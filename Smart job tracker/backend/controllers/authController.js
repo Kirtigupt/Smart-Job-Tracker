@@ -13,7 +13,7 @@ const generateToken = (id) => {
 // @access  Public
 exports.register = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password, role, companyName, companyDetails } = req.body;
 
     // Check if user exists
     const userExists = await User.findOne({ email });
@@ -25,7 +25,10 @@ exports.register = async (req, res) => {
     const user = await User.create({
       name,
       email,
-      password
+      password,
+      role: role || 'user',
+      companyName: role === 'recruiter' ? companyName : undefined,
+      companyDetails: role === 'recruiter' ? companyDetails : undefined
     });
 
     if (user) {
@@ -33,6 +36,8 @@ exports.register = async (req, res) => {
         _id: user._id,
         name: user.name,
         email: user.email,
+        role: user.role,
+        companyName: user.companyName,
         token: generateToken(user._id)
       });
     } else {
@@ -58,6 +63,8 @@ exports.login = async (req, res) => {
         _id: user._id,
         name: user.name,
         email: user.email,
+        role: user.role,
+        companyName: user.companyName,
         token: generateToken(user._id)
       });
     } else {

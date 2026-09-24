@@ -100,6 +100,48 @@ exports.updateJob = async (req, res) => {
   }
 };
 
+// @desc    Sync job status from JobSearch cards (Upsert or Delete)
+// @route   POST /api/jobs/sync
+// @access  Private
+exports.syncJobStatus = async (req, res) => {
+  try {
+    const { jobListingId, status, company, role, location, workMode, jobLink } = req.body;
+    
+    if (!jobListingId) {
+      return res.status(400).json({ message: 'jobListingId is required' });
+    }
+
+    if (status === 'No Status') {
+      await Job.findOneAndDelete({ user: req.user.id, jobListingId });
+      return res.status(200).json({ message: 'Job removed from Application Tracker', status: null });
+    }
+
+    let job = await Job.findOne({ user: req.user.id, jobListingId });
+
+    if (job) {
+      // Update existing
+      job.status = status;
+      await job.save();
+    } else {
+      // Create new
+      job = await Job.create({
+        user: req.user.id,
+        jobListingId,
+        company: company || 'Unknown Company',
+        role: role || 'Unknown Role',
+        status,
+        location: location || '',
+        workMode: workMode || '',
+        jobLink: jobLink || ''
+      });
+    }
+
+    res.status(200).json(job);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 // @desc    Delete job
 // @route   DELETE /api/jobs/:id
 // @access  Private

@@ -159,10 +159,14 @@ const JobModal = ({ isOpen, onClose, job, onSave }) => {
                 onChange={handleChange}
                 style={{ backgroundColor: '#1e293b', cursor: 'pointer' }}
               >
+                <option value="Saved">Saved</option>
+                <option value="Interested">Interested</option>
                 <option value="Applied">Applied</option>
-                <option value="Interview">Interview</option>
-                <option value="Offer">Offer</option>
+                <option value="Interview Scheduled">Interview Scheduled</option>
+                <option value="Interview Completed">Interview Completed</option>
+                <option value="Offer Received">Offer Received</option>
                 <option value="Rejected">Rejected</option>
+                <option value="Accepted">Accepted</option>
               </select>
             </div>
           </div>
@@ -322,7 +326,7 @@ const JobModal = ({ isOpen, onClose, job, onSave }) => {
             </div>
           </div>
 
-          {formData.status === 'Interview' && (
+          {(formData.status === 'Interview Scheduled' || formData.status === 'Interview Completed') && (
             <div>
               <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, color: '#cbd5e1', marginBottom: '0.25rem' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>

@@ -1,13 +1,18 @@
 import React, { useState } from "react";
+import { Building2, FileText, Bot, Play } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import api from "../services/api";
 
 export default function InterviewGenerator() {
   const [role, setRole] = useState("");
   const [experience, setExperience] = useState("Beginner");
   const [techStack, setTechStack] = useState("");
+  const [targetCompany, setTargetCompany] = useState("");
+  const [type, setType] = useState("Technical");
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const navigate = useNavigate();
 
   const handleGenerate = async (e) => {
     e.preventDefault();
@@ -20,8 +25,8 @@ export default function InterviewGenerator() {
     setData(null);
 
     try {
-      const response = await api.post("/interview/generate", { role, experience, techStack });
-      setData(response.data);
+      const response = await api.post("/interview/generate", { role, experience, techStack, type, customCompany: targetCompany });
+      setData(response.data.data); // data is QuestionSet
     } catch (err) {
       setError(err.message || "An error occurred.");
     } finally {
@@ -88,8 +93,37 @@ export default function InterviewGenerator() {
                 className="px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all text-white placeholder-slate-500"
               />
             </div>
+            
+            <div className="flex flex-col space-y-2">
+              <label htmlFor="targetCompany" className="font-medium text-slate-300">Custom Target Company (Optional)</label>
+              <input
+                id="targetCompany"
+                type="text"
+                placeholder="e.g. Google, Amazon, TCS, Local Startup"
+                value={targetCompany}
+                onChange={(e) => setTargetCompany(e.target.value)}
+                className="px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all text-white placeholder-slate-500"
+              />
+            </div>
 
-            <div className="md:col-span-3 flex flex-col sm:flex-row items-center justify-between mt-4">
+            <div className="flex flex-col space-y-2">
+              <label htmlFor="type" className="font-medium text-slate-300">Interview Type</label>
+              <select
+                id="type"
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+                className="px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all text-white appearance-none"
+                style={{ backgroundColor: 'rgb(30, 41, 59)' }}
+              >
+                <option value="Technical">Technical</option>
+                <option value="DSA">Data Structures & Algorithms</option>
+                <option value="System Design">System Design</option>
+                <option value="Behavioral">Behavioral / LP</option>
+                <option value="HR">HR / Cultural Fit</option>
+              </select>
+            </div>
+
+            <div className="md:col-span-1 flex flex-col items-center justify-end">
               {error ? <span className="text-red-400 font-medium mb-4 sm:mb-0">{error}</span> : <span />}
               <button
                 type="submit"
@@ -128,23 +162,20 @@ export default function InterviewGenerator() {
         )}
 
         {data && !loading && (
-          <div className="space-y-8 animate-fade-in-up">
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-3xl font-bold text-white">Your Interview Questions</h2>
-              <button
-                onClick={copyToClipboard}
-                className="px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-lg text-sm font-medium transition-colors"
+          <div className="space-y-8 animate-fade-in-up bg-white/5 p-8 rounded-3xl border border-white/10 shadow-2xl text-center relative overflow-hidden">
+             <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/20 rounded-bl-full blur-2xl"></div>
+             <div className="absolute bottom-0 left-0 w-32 h-32 bg-blue-500/20 rounded-tr-full blur-2xl"></div>
+             
+             <h2 className="text-3xl font-bold text-white mb-2 relative z-10">AI Interview Generated!</h2>
+             <p className="text-slate-300 max-w-lg mx-auto mb-8 relative z-10">We've constructed a highly realistic 10-question {type} interview. The AI will evaluate your answers via text or voice.</p>
+             
+             <button
+                onClick={() => navigate('/interview-session', { state: { questionsData: data, role, targetCompany, type } })}
+                className="px-10 py-4 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 rounded-full font-bold text-white text-lg shadow-xl shadow-emerald-500/30 transition-all transform hover:scale-105 flex items-center justify-center gap-3 mx-auto relative z-10"
               >
-                Copy All JSON
+                <Play size={24} />
+                Start Simulation Now
               </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <CategorySection title="Technical Skills" questions={data.technical} color="blue" />
-              <CategorySection title="System Design" questions={data.systemDesign} color="purple" />
-              <CategorySection title="Behavioral" questions={data.behavioral} color="green" />
-              <CategorySection title="HR / Cultural Fit" questions={data.hr} color="pink" />
-            </div>
           </div>
         )}
       </main>
@@ -183,23 +214,47 @@ function CategorySection({ title, questions, color }) {
 function QuestionCard({ question, badgeColor }) {
   const [showHint, setShowHint] = useState(false);
 
+  const getSourceBadge = () => {
+    if (!question.sourceType) return null;
+    if (question.sourceType === 'Company-Specific Question') {
+      return <span className="flex items-center gap-1 text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded-full" title="Real question from company dataset"><Building2 size={10}/> {question.sourceType}</span>;
+    }
+    if (question.sourceType === 'AI-Generated Company-Style Question') {
+      return <span className="flex items-center gap-1 text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-full" title="AI generated based on company patterns"><Bot size={10}/> {question.sourceType}</span>;
+    }
+    if (question.sourceType === 'Resume-Based Question') {
+      return <span className="flex items-center gap-1 text-[10px] font-bold bg-green-500/20 text-green-300 border border-green-500/30 px-2 py-0.5 rounded-full"><FileText size={10}/> {question.sourceType}</span>;
+    }
+    return <span className="flex items-center gap-1 text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2 py-0.5 rounded-full"><Bot size={10}/> AI Follow-Up Question</span>;
+  };
+
   return (
-    <div className="bg-white/5 hover:bg-white/10 transition-colors border border-white/5 p-5 rounded-2xl">
+    <div className="bg-white/5 hover:bg-white/10 transition-colors border border-white/5 p-5 rounded-2xl relative">
       <div className="flex justify-between items-start gap-4 mb-3">
-        <p className="text-slate-200 font-medium leading-relaxed">{question.question}</p>
-        <span className={`text-xs font-semibold px-2 py-1 rounded-full border whitespace-nowrap ${badgeColor}`}>
-          {question.difficulty}
-        </span>
+        <p className="text-slate-200 font-medium leading-relaxed pr-16">{question.question}</p>
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <span className={`text-xs font-semibold px-2 py-1 rounded-full border whitespace-nowrap ${badgeColor}`}>
+            {question.difficulty}
+          </span>
+          {getSourceBadge()}
+        </div>
       </div>
       
       {question.hint && (
         <div className="mt-4 pt-4 border-t border-white/10">
-          <button
-            onClick={() => setShowHint(!showHint)}
-            className="text-sm font-medium text-purple-400 hover:text-purple-300 transition-colors flex items-center gap-1"
-          >
-            {showHint ? "Hide Hint" : "Show Hint"}
-          </button>
+          <div className="flex items-center justify-between">
+            <button
+              onClick={() => setShowHint(!showHint)}
+              className="text-sm font-medium text-purple-400 hover:text-purple-300 transition-colors flex items-center gap-1"
+            >
+              {showHint ? "Hide Hint" : "Show Hint"}
+            </button>
+            {question.source && (
+              <span className="text-[10px] text-slate-500 font-medium tracking-wide uppercase">
+                Source: {question.source}
+              </span>
+            )}
+          </div>
           
           {showHint && (
             <div className="mt-2 text-sm text-slate-400 bg-black/20 p-3 rounded-xl italic">

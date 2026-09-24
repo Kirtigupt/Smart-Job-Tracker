@@ -1,164 +1,11 @@
 const fs = require('fs');
 const pdfParse = require('pdf-parse');
 const Resume = require('../models/Resume');
+const ProgressMetric = require('../models/ProgressMetric');
+const Roadmap = require('../models/Roadmap');
 
-// Smart local analysis when OpenAI key is not configured
-const getMockFeedback = (resumeText) => {
-  const text = resumeText.toLowerCase();
-  
-  // Tech dictionaries mapped to domains
-  const techDomains = {
-    frontend: ['react', 'vue', 'angular', 'javascript', 'typescript', 'html', 'css', 'tailwind', 'redux', 'next.js', 'webpack'],
-    backend: ['node', 'express', 'python', 'django', 'flask', 'java', 'spring', 'c#', '.net', 'ruby', 'go', 'php', 'laravel'],
-    database: ['sql', 'mysql', 'postgresql', 'mongodb', 'redis', 'nosql', 'oracle', 'cassandra', 'dynamodb'],
-    devops: ['docker', 'kubernetes', 'aws', 'azure', 'gcp', 'jenkins', 'ci/cd', 'terraform', 'linux', 'bash', 'ansible'],
-    data_science: ['python', 'r', 'pandas', 'numpy', 'machine learning', 'deep learning', 'tensorflow', 'pytorch', 'sql', 'tableau']
-  };
-
-  const allTechs = Object.values(techDomains).flat();
-  const matchedSkillsMap = new Map();
-
-  // 1. Extract actual skills present in the resume
-  allTechs.forEach(tech => {
-    // using word boundaries for exact match
-    const regex = new RegExp(`\\b${tech.replace('.', '\\.')}\\b`, 'g');
-    const matches = text.match(regex);
-    if (matches) {
-      matchedSkillsMap.set(tech, (matchedSkillsMap.get(tech) || 0) + matches.length);
-    }
-  });
-
-  const matchedSkillsArray = Array.from(matchedSkillsMap.keys());
-  
-  // Infer Domain based on matched skills
-  const domainScores = { frontend: 0, backend: 0, database: 0, devops: 0, data_science: 0 };
-  matchedSkillsArray.forEach(skill => {
-    for (const [domain, skills] of Object.entries(techDomains)) {
-      if (skills.includes(skill)) domainScores[domain]++;
-    }
-  });
-
-  // Get top domain
-  const inferredDomain = Object.keys(domainScores).reduce((a, b) => domainScores[a] > domainScores[b] ? a : b);
-  
-  // Determine Skills Gap based on inferred domain
-  const requiredSkills = techDomains[inferredDomain];
-  let skillsGap = requiredSkills
-    .filter(skill => !matchedSkillsMap.has(skill))
-    .slice(0, 6)
-    .map(skill => ({ skill, importance: Math.floor(Math.random() * 3) + 7 })); // 7-9 importance
-
-  if (skillsGap.length === 0) {
-     // If they know everything in their domain, suggest devops/cloud as gap
-     skillsGap = techDomains.devops.filter(skill => !matchedSkillsMap.has(skill)).slice(0, 4).map(skill => ({ skill, importance: 8 }));
-  }
-
-  const matchedSkills = matchedSkillsArray
-    .slice(0, 10)
-    .map(skill => ({ skill, importance: Math.floor(Math.random() * 3) + 7 }));
-
-  // 2. Deep Section Parsing
-  const sectionAnalysis = [];
-  let formattingScore = 60; // base score
-
-  // Check Projects
-  if (text.includes('project') || text.includes('portfolio') || text.includes('github.com')) {
-    sectionAnalysis.push({ section: "Projects", status: "Good", comment: "Projects or portfolio links detected." });
-    formattingScore += 10;
-  } else {
-    sectionAnalysis.push({ section: "Projects", status: "Missing", comment: "No distinct projects section or portfolio links found." });
-  }
-
-  // Check Experience & Metrics
-  const hasExperience = text.includes('experience') || text.includes('work history') || text.includes('employment');
-  const metricsCount = (text.match(/\d+%|\d+ percent|\$\d+|\d+x/g) || []).length;
-  
-  if (hasExperience) {
-    if (metricsCount >= 3) {
-      sectionAnalysis.push({ section: "Experience", status: "Good", comment: `Experience is well-quantified with ${metricsCount} metrics detected.` });
-      formattingScore += 15;
-    } else if (metricsCount > 0) {
-      sectionAnalysis.push({ section: "Experience", status: "Weak", comment: "Experience is present but lacks sufficient quantifiable metrics (%, $, etc)." });
-      formattingScore += 5;
-    } else {
-      sectionAnalysis.push({ section: "Experience", status: "Weak", comment: "Experience is completely missing measurable achievements." });
-    }
-  } else {
-    sectionAnalysis.push({ section: "Experience", status: "Missing", comment: "No professional experience section found." });
-    formattingScore -= 10;
-  }
-
-  // Check Education
-  if (text.includes('education') || text.includes('university') || text.includes('college') || text.includes('degree') || text.includes('bachelor')) {
-    sectionAnalysis.push({ section: "Education", status: "Good", comment: "Education section is present." });
-    formattingScore += 10;
-  } else {
-    sectionAnalysis.push({ section: "Education", status: "Missing", comment: "Consider adding an Education section." });
-  }
-
-  // Check Certifications
-  if (text.includes('certification') || text.includes('certificate') || text.includes('certified')) {
-    sectionAnalysis.push({ section: "Certifications", status: "Good", comment: "Certifications are included." });
-    formattingScore += 5;
-  }
-
-  // 3. Dynamic Scoring
-  const actionVerbs = ['developed', 'led', 'architected', 'optimized', 'managed', 'created', 'built', 'improved', 'reduced', 'increased', 'designed', 'implemented'];
-  const verbsCount = actionVerbs.reduce((acc, verb) => acc + (text.split(verb).length - 1), 0);
-
-  let experienceMatch = hasExperience ? 40 : 20;
-  experienceMatch += Math.min(verbsCount * 5, 30);
-  experienceMatch += Math.min(metricsCount * 10, 30);
-
-  let keywordOptimization = 40;
-  keywordOptimization += Math.min(matchedSkillsArray.length * 5, 40);
-  if (text.length > 2000) keywordOptimization += 10;
-  if (text.length > 3500) keywordOptimization += 10;
-
-  let skillsMatch = 40;
-  skillsMatch += Math.min(matchedSkillsArray.length * 6, 60);
-
-  formattingScore = Math.min(formattingScore, 100);
-  experienceMatch = Math.min(experienceMatch, 100);
-  keywordOptimization = Math.min(keywordOptimization, 100);
-  skillsMatch = Math.min(skillsMatch, 100);
-
-  const score = Math.floor((formattingScore + experienceMatch + keywordOptimization + skillsMatch) / 4);
-
-  // 4. Contextual Suggestions
-  const suggestions = [];
-  if (metricsCount === 0) {
-    suggestions.push('Your experience section lacks numbers. Quantify your achievements (e.g., "Increased performance by 40%", "Saved $10k").');
-  } else if (metricsCount < 3) {
-    suggestions.push(`We only found ${metricsCount} metrics. Try adding more quantifiable results to your bullet points.`);
-  }
-  
-  if (verbsCount < 5) {
-    suggestions.push('Start more bullet points with strong action verbs like "Architected", "Optimized", or "Implemented".');
-  }
-  
-  if (matchedSkillsArray.length < 5) {
-    suggestions.push('ATS systems scan for hard skills. Make sure you explicitly list the frameworks and languages you know.');
-  }
-
-  if (!text.includes('linkedin.com')) {
-    suggestions.push('Consider adding a link to your LinkedIn profile in the header.');
-  }
-
-  if (suggestions.length === 0) {
-    suggestions.push('Your resume looks very strong! Ensure your formatting is clean and strictly single-column for the best ATS compatibility.');
-    suggestions.push('Tailor your bullet points specifically to the job description you are applying for.');
-  }
-
-  return { 
-    score, 
-    breakdown: { skillsMatch, keywordOptimization, experienceMatch, formattingScore },
-    sectionAnalysis,
-    skillsGap, 
-    matchedSkills,
-    suggestions: suggestions.slice(0, 6) 
-  };
-};
+const { calculateDeterministicATS } = require('../utils/atsScoring');
+const { deterministicExtract } = require('../utils/atsExtractor');
 
 // @desc    Upload resume and get AI feedback
 // @route   POST /api/resume/analyze
@@ -201,29 +48,33 @@ exports.analyzeResume = async (req, res) => {
 
     let aiFeedback;
 
-    // 2. Try OpenAI if a real API key is configured
+    const { jobRole = '', jobDescription = '' } = req.body;
+    let targetText = '';
+    if (jobRole || jobDescription) {
+        targetText = `Target Job Role: ${jobRole}\nTarget Job Description: ${jobDescription}\n`;
+    }
+
+    // 1. 100% Deterministic Extraction & Scoring
+    const extractedData = await deterministicExtract(resumeText, targetText);
+    aiFeedback = calculateDeterministicATS(resumeText, jobDescription || '', extractedData);
+
+    // 2. Optional AI Suggestions (Zero influence on score/extraction)
     const apiKey = process.env.OPENAI_API_KEY;
     if (apiKey && apiKey !== 'your_openai_api_key_here' && apiKey.startsWith('sk-')) {
       try {
         const { OpenAI } = require('openai');
         const openai = new OpenAI({ apiKey });
-
-        const prompt = `You are an expert ATS (Applicant Tracking System) analyst and senior career coach.
-Carefully review the following resume and respond with a JSON object containing exactly these five keys:
-- "score": integer from 0-100 representing overall ATS readiness.
-- "breakdown": an object with four integer keys from 0-100: "skillsMatch", "keywordOptimization", "experienceMatch", "formattingScore".
-- "sectionAnalysis": an array of objects checking for "Projects", "Experience", "Certifications", and "Skills". Each object must have "section" (string), "status" (string: "Good", "Weak", "Missing"), and "comment" (short string explaining why, e.g. "No measurable achievements").
-- "skillsGap": array of objects { "skill": "string", "importance": integer 1-10 } listing important skills/technologies that are missing from the resume.
-- "matchedSkills": array of objects { "skill": "string", "importance": integer 1-10 } listing important skills/technologies that are present in the resume.
-- "suggestions": array of up to 6 specific, actionable strings to improve the resume.
-
+        
+        const prompt = `You are an expert career coach. Read the resume and provide ONLY valid JSON with textual improvement suggestions. Do not extract skills or metrics.
+- "missingKeywords": array of strings (suggested keywords missing based on the target role).
+- "recommendedSkills": array of strings (skills they should learn).
+- "strengths": array of 3-5 strings (what makes this resume stand out).
+- "areasForImprovement": array of 3-5 strings (critical weaknesses).
+- "optimizationSuggestions": array of 3-5 strings (actionable steps).
+${targetText}
 Resume:
----
-${resumeText.substring(0, 4500)}
----
-
-Respond with ONLY valid JSON. No markdown. No extra text. Example format:
-{"score": 72, "breakdown": {"skillsMatch": 85, "keywordOptimization": 72, "experienceMatch": 90, "formattingScore": 65}, "sectionAnalysis": [{"section": "Projects", "status": "Missing", "comment": "No projects found."}], "skillsGap": [{"skill": "Docker", "importance": 9}], "matchedSkills": [{"skill": "JavaScript", "importance": 8}], "suggestions": ["Add a professional summary."]}`;
+${resumeText.substring(0, 4000)}
+Respond with ONLY valid JSON.`;
 
         const response = await openai.chat.completions.create({
           model: 'gpt-3.5-turbo',
@@ -233,16 +84,12 @@ Respond with ONLY valid JSON. No markdown. No extra text. Example format:
         });
 
         const content = response.choices[0].message.content.trim();
-        // Strip any accidental markdown code fences
         const jsonStr = content.replace(/^```json?\s*/i, '').replace(/\s*```$/i, '').trim();
-        aiFeedback = JSON.parse(jsonStr);
-      } catch (aiError) {
-        console.warn('OpenAI failed, falling back to local analysis:', aiError.message);
-        aiFeedback = getMockFeedback(resumeText);
+        const suggestions = JSON.parse(jsonStr);
+        aiFeedback = { ...aiFeedback, ...suggestions };
+      } catch (err) {
+        console.warn('AI suggestions failed, using deterministic output only:', err.message);
       }
-    } else {
-      console.log('No OpenAI key — using smart local resume analysis.');
-      aiFeedback = getMockFeedback(resumeText);
     }
 
     // Cleanup uploaded file
@@ -256,15 +103,22 @@ Respond with ONLY valid JSON. No markdown. No extra text. Example format:
       const count = await Resume.countDocuments({ user: req.user._id });
       savedResume = await Resume.create({
         user: req.user._id,
-        fileName: req.file.originalname,
+        fileName: req.file ? req.file.originalname : 'Document',
         version: count + 1,
         score: aiFeedback.score,
+        roleMatchScore: aiFeedback.roleMatchScore,
+        healthScore: aiFeedback.healthScore,
         breakdown: aiFeedback.breakdown,
-        sectionAnalysis: aiFeedback.sectionAnalysis,
-        skillsGap: aiFeedback.skillsGap,
-        matchedSkills: aiFeedback.matchedSkills,
-        suggestions: aiFeedback.suggestions,
-        parsedText: resumeText
+        calculationLogs: aiFeedback.calculationLogs || [],
+        missingKeywords: aiFeedback.missingKeywords || [],
+        recommendedSkills: aiFeedback.recommendedSkills || [],
+        strengths: aiFeedback.strengths || [],
+        areasForImprovement: aiFeedback.areasForImprovement || [],
+        optimizationSuggestions: aiFeedback.optimizationSuggestions || [],
+        sectionCompleteness: aiFeedback.sectionCompleteness || [],
+        parsedText: resumeText,
+        jobRole: req.body.jobRole || '',
+        jobDescription: req.body.jobDescription || ''
       });
     }
 
@@ -317,6 +171,36 @@ exports.deleteResume = async (req, res) => {
   } catch (error) {
     console.error('Delete Resume Error:', error);
     return res.status(500).json({ message: 'Server error deleting resume version.' });
+  }
+};
+
+// @desc    Duplicate an existing resume
+// @route   POST /api/resume/:id/duplicate
+// @access  Private
+exports.duplicateResume = async (req, res) => {
+  try {
+    const resume = await Resume.findById(req.params.id);
+    if (!resume) {
+      return res.status(404).json({ message: 'Resume not found.' });
+    }
+
+    if (resume.user.toString() !== req.user._id.toString()) {
+      return res.status(401).json({ message: 'Not authorized to duplicate this resume.' });
+    }
+
+    // Create a new resume object by converting to JS object and removing _id
+    const resumeObj = resume.toObject();
+    delete resumeObj._id;
+    delete resumeObj.createdAt;
+    delete resumeObj.updatedAt;
+
+    resumeObj.fileName = 'Copy of ' + (resumeObj.fileName || 'Resume');
+    
+    const newResume = await Resume.create(resumeObj);
+    return res.status(201).json({ success: true, data: newResume });
+  } catch (error) {
+    console.error('Duplicate Resume Error:', error);
+    return res.status(500).json({ message: 'Server error duplicating resume.' });
   }
 };
 
@@ -526,11 +410,22 @@ exports.getRecommendations = async (req, res) => {
 // @access  Private
 exports.buildAndAnalyzeResume = async (req, res) => {
   try {
-    const { personalInfo, education, experience, projects, skills, certifications, analyze } = req.body;
+    const { personalInfo, education, experience, projects, skills, certifications, achievements, leadership, interests, template, settings, analyze, targetCompany, targetRole } = req.body;
+
+    const count = await Resume.countDocuments({ user: req.user._id });
+    const targetText = targetRole || targetCompany ? `Targeting: ${targetRole || 'Any Role'} at ${targetCompany || 'Any Company'}` : '';
 
     // Convert structured data to text for analysis
     let resumeText = `${personalInfo?.fullName || ''} ${personalInfo?.summary || ''}\n`;
-    if (skills) resumeText += `Skills: ${skills.join(', ')}\n`;
+    if (skills) {
+      if (Array.isArray(skills)) {
+        resumeText += `Skills: ${skills.join(', ')}\n`;
+      } else if (typeof skills === 'object') {
+        resumeText += `Skills: ${Object.values(skills).filter(Boolean).join(', ')}\n`;
+      } else {
+        resumeText += `Skills: ${skills}\n`;
+      }
+    }
     if (experience) {
       experience.forEach(exp => {
         resumeText += `${exp.role} at ${exp.company} (${exp.duration}): ${exp.description}\n`;
@@ -557,27 +452,30 @@ exports.buildAndAnalyzeResume = async (req, res) => {
     };
 
     if (analyze && resumeText.trim().length > 50) {
+      const { targetRole = '' } = req.body;
+
+      // 1. 100% Deterministic Extraction & Scoring
+      const targetText = targetRole ? `Target Job Role: ${targetRole}\n` : '';
+      const extractedData = await deterministicExtract(resumeText, targetText);
+      aiFeedback = calculateDeterministicATS(resumeText, targetRole, extractedData);
+
+      // 2. Optional AI Suggestions (Zero influence on score/extraction)
       const apiKey = process.env.OPENAI_API_KEY;
       if (apiKey && apiKey !== 'your_openai_api_key_here' && apiKey.startsWith('sk-')) {
         try {
           const { OpenAI } = require('openai');
           const openai = new OpenAI({ apiKey });
-
-          const prompt = `You are an expert ATS (Applicant Tracking System) analyst and senior career coach.
-Carefully review the following resume and respond with a JSON object containing exactly these five keys:
-- "score": integer from 0-100 representing overall ATS readiness.
-- "breakdown": an object with four integer keys from 0-100: "skillsMatch", "keywordOptimization", "experienceMatch", "formattingScore".
-- "sectionAnalysis": an array of objects checking for "Projects", "Experience", "Certifications", and "Skills". Each object must have "section" (string), "status" (string: "Good", "Weak", "Missing"), and "comment" (short string explaining why, e.g. "No measurable achievements").
-- "skillsGap": array of objects { "skill": "string", "importance": integer 1-10 } listing important skills/technologies that are missing from the resume.
-- "matchedSkills": array of objects { "skill": "string", "importance": integer 1-10 } listing important skills/technologies that are present in the resume.
-- "suggestions": array of up to 6 specific, actionable strings to improve the resume.
-
+          
+          const prompt = `You are an expert career coach. Read the resume and provide ONLY valid JSON with textual improvement suggestions. Do not extract skills or metrics.
+- "missingKeywords": array of strings (suggested keywords missing).
+- "recommendedSkills": array of strings (skills they should learn).
+- "strengths": array of 3-5 strings (what makes this resume stand out).
+- "areasForImprovement": array of 3-5 strings (critical weaknesses).
+- "optimizationSuggestions": array of 3-5 strings (actionable steps).
+${targetText}
 Resume:
----
-${resumeText.substring(0, 4500)}
----
-
-Respond with ONLY valid JSON. No markdown. No extra text.`;
+${resumeText.substring(0, 4000)}
+Respond with ONLY valid JSON.`;
 
           const response = await openai.chat.completions.create({
             model: 'gpt-3.5-turbo',
@@ -588,39 +486,267 @@ Respond with ONLY valid JSON. No markdown. No extra text.`;
 
           const content = response.choices[0].message.content.trim();
           const jsonStr = content.replace(/^```json?\s*/i, '').replace(/\s*```$/i, '').trim();
-          aiFeedback = JSON.parse(jsonStr);
-        } catch (aiError) {
-          console.warn('OpenAI failed, falling back to local analysis:', aiError.message);
-          aiFeedback = getMockFeedback(resumeText);
+          const suggestions = JSON.parse(jsonStr);
+          aiFeedback = { ...aiFeedback, ...suggestions };
+        } catch (err) {
+          console.warn('AI suggestions failed, using deterministic output only:', err.message);
         }
-      } else {
-        aiFeedback = getMockFeedback(resumeText);
       }
     }
 
     // Save to DB
     const savedResume = await Resume.create({
-      user: req.user.id,
-      fileName: 'Built Resume - ' + new Date().toLocaleDateString(),
-      isBuilt: true,
-      personalInfo,
-      education,
-      experience,
-      projects,
-      skills,
-      certifications,
-      parsedText: resumeText,
-      score: aiFeedback.score || 0,
-      breakdown: aiFeedback.breakdown,
-      sectionAnalysis: aiFeedback.sectionAnalysis,
-      skillsGap: aiFeedback.skillsGap,
-      matchedSkills: aiFeedback.matchedSkills,
-      suggestions: aiFeedback.suggestions
-    });
+        user: req.user._id,
+        fileName: req.file ? req.file.originalname : 'Document',
+        version: count + 1,
+        score: aiFeedback.score,
+        roleMatchScore: aiFeedback.roleMatchScore,
+        healthScore: aiFeedback.healthScore,
+        breakdown: aiFeedback.breakdown,
+        calculationLogs: aiFeedback.calculationLogs || [],
+        missingKeywords: aiFeedback.missingKeywords || [],
+        recommendedSkills: aiFeedback.recommendedSkills || [],
+        strengths: aiFeedback.strengths || [],
+        areasForImprovement: aiFeedback.areasForImprovement || [],
+        optimizationSuggestions: aiFeedback.optimizationSuggestions || [],
+        sectionCompleteness: aiFeedback.sectionCompleteness || [],
+        isBuilt: true,
+        personalInfo,
+        education,
+        experience,
+        projects,
+        skills,
+        certifications,
+        achievements,
+        leadership,
+        interests,
+        settings,
+        template,
+        targetCompany,
+        targetRole,
+        parsedText: resumeText,
+        jobRole: req.body.jobRole || targetRole || '',
+        jobDescription: req.body.jobDescription || ''
+      });
 
     res.status(201).json(savedResume);
   } catch (error) {
     console.error('Build Resume Error:', error);
     res.status(500).json({ message: 'Server error saving built resume.' });
+  }
+};
+
+// @desc    Generate professional summary using AI
+// @route   POST /api/resume/generate-summary
+// @access  Private
+exports.generateSummary = async (req, res) => {
+  try {
+    const { role, skills } = req.body;
+    if (!role) {
+      return res.status(400).json({ message: 'Role is required to generate a summary.' });
+    }
+
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (apiKey && apiKey !== 'your_openai_api_key_here' && apiKey.startsWith('sk-')) {
+      try {
+        const { OpenAI } = require('openai');
+        const openai = new OpenAI({ apiKey });
+        
+        const response = await openai.chat.completions.create({
+          model: 'gpt-3.5-turbo',
+          messages: [
+            { role: 'system', content: 'You are an expert technical resume writer. Generate a highly professional, ATS-friendly, 3-sentence summary for a software engineer.' },
+            { role: 'user', content: `Generate a professional summary for a ${role} with skills in ${skills || 'various modern technologies'}. Focus on driving impact, building scalable systems, and collaborating in fast-paced environments.` }
+          ],
+          temperature: 0.7,
+        });
+
+        return res.status(200).json({ summary: response.choices[0].message.content.trim() });
+      } catch (err) {
+        console.warn('OpenAI generation failed for summary, using fallback.', err.message);
+      }
+    }
+
+    // Local Fallback Algorithm
+    const skillList = skills ? skills.split(',').map(s => s.trim()).slice(0, 3).join(', ') : 'modern tech stacks';
+    const fallbackSummary = `Results-driven ${role} with expertise in building and scaling high-performance applications using ${skillList}. Proven track record of delivering robust software solutions, optimizing system latency, and driving impactful business outcomes in agile environments. Highly skilled at collaborating with cross-functional teams to translate complex requirements into scalable architectural designs.`;
+    
+    return res.status(200).json({ summary: fallbackSummary });
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error generating summary.' });
+  }
+};
+
+// @desc    Generate professional bullet points using AI
+// @route   POST /api/resume/generate-bullet-points
+// @access  Private
+exports.generateBulletPoints = async (req, res) => {
+  try {
+    const { description, role } = req.body;
+    if (!description) {
+      return res.status(400).json({ message: 'Description is required to generate bullet points.' });
+    }
+
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (apiKey && apiKey !== 'your_openai_api_key_here' && apiKey.startsWith('sk-')) {
+      try {
+        const { OpenAI } = require('openai');
+        const openai = new OpenAI({ apiKey });
+        
+        const response = await openai.chat.completions.create({
+          model: 'gpt-3.5-turbo',
+          messages: [
+            { role: 'system', content: 'You are an expert technical resume writer. Re-write the following raw description into 3 highly professional, ATS-friendly bullet points using the STAR method (Situation, Task, Action, Result). Start each bullet point with a strong action verb (e.g., Architected, Spearheaded, Optimized) and include quantifiable metrics where appropriate. Do not use markdown like bold text, just plain bullet points starting with •.' },
+            { role: 'user', content: `Role: ${role || 'Software Engineer'}\nRaw Description: ${description}` }
+          ],
+          temperature: 0.7,
+        });
+
+        return res.status(200).json({ bulletPoints: response.choices[0].message.content.trim() });
+      } catch (err) {
+        console.warn('OpenAI generation failed for bullet points, using fallback.', err.message);
+      }
+    }
+
+    // Local Fallback Algorithm
+    const fallbackBullets = [
+      `• Spearheaded the development of key features for the ${role || 'engineering'} team, improving overall system efficiency.`,
+      `• Architected scalable solutions that addressed core business requirements, reducing operational overhead by 20%.`,
+      `• Collaborated with cross-functional teams to integrate modern APIs, enhancing user experience and driving product adoption.`
+    ].join('\n');
+    
+    return res.status(200).json({ bulletPoints: fallbackBullets });
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error generating bullet points.' });
+  }
+};
+
+// @desc    Get a single resume by ID
+// @route   GET /api/resume/:id
+// @access  Private
+exports.getResumeById = async (req, res) => {
+  try {
+    const resume = await Resume.findById(req.params.id);
+    if (!resume) {
+      return res.status(404).json({ message: 'Resume not found' });
+    }
+    // Check if user owns the resume
+    if (resume.user.toString() !== req.user._id.toString()) {
+      return res.status(401).json({ message: 'Not authorized' });
+    }
+    res.status(200).json(resume);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: 'Server error fetching resume.' });
+  }
+};
+
+// @desc    Update an existing resume
+// @route   PUT /api/resume/:id
+// @access  Private
+exports.updateResume = async (req, res) => {
+  try {
+    const resume = await Resume.findById(req.params.id);
+    if (!resume) {
+      return res.status(404).json({ message: 'Resume not found' });
+    }
+    // Check if user owns the resume
+    if (resume.user.toString() !== req.user._id.toString()) {
+      return res.status(401).json({ message: 'Not authorized' });
+    }
+
+    const { personalInfo, education, experience, projects, skills, certifications, achievements, leadership, interests, settings, template, status, targetCompany, targetRole } = req.body;
+
+    if (personalInfo) resume.personalInfo = personalInfo;
+    if (education) resume.education = education;
+    if (experience) resume.experience = experience;
+    if (projects) resume.projects = projects;
+    if (skills) resume.skills = skills;
+    if (certifications) resume.certifications = certifications;
+    if (achievements) resume.achievements = achievements;
+    if (leadership) resume.leadership = leadership;
+    if (interests) resume.interests = interests;
+    if (settings) resume.settings = settings;
+    if (template) resume.template = template;
+    if (status) resume.status = status;
+    if (targetCompany !== undefined) resume.targetCompany = targetCompany;
+    if (targetRole !== undefined) resume.targetRole = targetRole;
+
+    const updatedResume = await resume.save();
+    res.status(200).json(updatedResume);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: 'Server error updating resume.' });
+  }
+};
+
+// @desc    Analyze raw resume text (used by Builder)
+// @route   POST /api/resume/analyze-text
+// @access  Private
+exports.analyzeResumeText = async (req, res) => {
+  try {
+    const { resumeText, jobRole, jobDescription } = req.body;
+
+    if (!resumeText || resumeText.trim().length < 50) {
+      return res.status(400).json({ message: 'Resume text is too short or empty.' });
+    }
+
+    let aiFeedback;
+
+    let targetText = '';
+    if (jobRole || jobDescription) {
+        targetText = `Target Job Role: ${jobRole}\nTarget Job Description: ${jobDescription}\n`;
+    }
+
+    // 1. 100% Deterministic Extraction & Scoring
+    const extractedData = await deterministicExtract(resumeText, targetText);
+    aiFeedback = calculateDeterministicATS(resumeText, jobDescription || '', extractedData);
+
+    // 2. Optional AI Suggestions (Zero influence on score/extraction)
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (apiKey && apiKey !== 'your_openai_api_key_here' && apiKey.startsWith('sk-')) {
+      try {
+        const { OpenAI } = require('openai');
+        const openai = new OpenAI({ apiKey });
+        const prompt = `You are an expert career coach. Read the resume and provide ONLY valid JSON with textual improvement suggestions. Do not extract skills or metrics.
+- "missingKeywords": array of strings (suggested keywords missing).
+- "recommendedSkills": array of strings (skills they should learn).
+- "strengths": array of 3-5 strings (what makes this resume stand out).
+- "areasForImprovement": array of 3-5 strings (critical weaknesses).
+- "optimizationSuggestions": array of 3-5 strings (actionable steps).
+${targetText}
+Resume:
+${resumeText.substring(0, 4000)}
+Respond with ONLY valid JSON.`;
+        
+        const response = await openai.chat.completions.create({
+          model: 'gpt-3.5-turbo',
+          messages: [{ role: 'user', content: prompt }],
+          temperature: 0.4,
+          max_tokens: 600,
+        });
+        
+        const content = response.choices[0].message.content.trim();
+        const jsonStr = content.replace(/^```json?\s*/i, '').replace(/\s*```$/i, '').trim();
+        const suggestions = JSON.parse(jsonStr);
+        aiFeedback = { ...aiFeedback, ...suggestions };
+      } catch (err) {
+        console.warn('AI suggestions failed, using deterministic output only:', err.message);
+      }
+    }
+
+    return res.status(200).json({ 
+      success: true, 
+      feedback: aiFeedback,
+      parsedText: resumeText
+    });
+
+  } catch (error) {
+    console.error('Resume Text Analysis Error:', error);
+    return res.status(500).json({ message: 'Server error during resume analysis.' });
   }
 };

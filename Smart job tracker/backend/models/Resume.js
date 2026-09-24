@@ -10,24 +10,38 @@ const resumeSchema = new mongoose.Schema({
     type: String,
     required: false // optional for built resumes
   },
+  targetCompany: {
+    type: String,
+    required: false
+  },
+  targetRole: {
+    type: String,
+    required: false
+  },
   isBuilt: {
     type: Boolean,
     default: false
   },
   personalInfo: {
     fullName: String,
+    title: String,
     email: String,
     phone: String,
+    location: String,
     linkedin: String,
     github: String,
     portfolio: String,
-    summary: String
+    leetcode: String,
+    summary: String,
+    photo: String // Base64 or URL
   },
   education: [{
     degree: String,
     institution: String,
-    year: String,
-    gpa: String
+    branch: String,
+    gpa: String,
+    startYear: String,
+    endYear: String
   }],
   experience: [{
     role: String,
@@ -39,42 +53,90 @@ const resumeSchema = new mongoose.Schema({
     title: String,
     techStack: String,
     link: String,
+    githubLink: String,
+    liveDemoLink: String,
+    keyFeatures: String,
+    impact: String,
     description: String
   }],
-  skills: [String],
+  skills: {
+    languages: String,
+    frameworks: String,
+    libraries: String,
+    databases: String,
+    cloud: String,
+    other: String
+  },
   certifications: [String],
+  achievements: [{
+    title: String,
+    description: String
+  }],
+  leadership: [{
+    role: String,
+    organization: String,
+    duration: String,
+    description: String
+  }],
+  interests: [String],
+  settings: {
+    fontFamily: { type: String, default: 'Inter, sans-serif' },
+    fontSize: { type: String, default: '14px' },
+    primaryColor: { type: String, default: '#000000' },
+    spacing: { type: String, default: 'normal' }, // tight, normal, loose
+    margins: { type: String, default: 'normal' } // tight, normal, loose
+  },
+  template: {
+    type: String,
+    default: 'elite'
+  },
+  status: {
+    type: String,
+    enum: ['draft', 'final'],
+    default: 'draft'
+  },
   version: {
     type: Number,
     default: 1
   },
-  score: {
-    type: Number,
-    default: 0 // Made default 0 instead of required for saving drafts
-  },
+  
+  score: { type: Number, default: 0 },
+  roleMatchScore: { type: Number, default: 0 },
+  healthScore: { type: Number, default: 0 },
+  
   breakdown: {
-    skillsMatch: { type: Number, default: 0 },
-    keywordOptimization: { type: Number, default: 0 },
-    experienceMatch: { type: Number, default: 0 },
-    formattingScore: { type: Number, default: 0 }
+    structure: { type: Number, default: 0 },
+    skills: { type: Number, default: 0 },
+    keywords: { type: Number, default: 0 },
+    experience: { type: Number, default: 0 },
+    projects: { type: Number, default: 0 },
+    certifications: { type: Number, default: 0 },
+    formatting: { type: Number, default: 0 },
+    readability: { type: Number, default: 0 }
   },
-  sectionAnalysis: [{
+
+  missingKeywords: [String],
+  recommendedSkills: [String],
+  calculationLogs: [String],
+  strengths: [String],
+  areasForImprovement: [String],
+  optimizationSuggestions: [String],
+  
+  sectionCompleteness: [{
     section: String,
-    status: String,
+    status: String, // Good, Weak, Missing
+    score: Number,
     comment: String
   }],
-  skillsGap: [{
-    skill: String,
-    importance: Number
-  }],
-  matchedSkills: [{
-    skill: String,
-    importance: Number
-  }],
-  suggestions: [String],
-  parsedText: {
+parsedText: {
     type: String,
     default: ''
-  }
+  },
+  jobRole: String,
+  jobDescription: String,
+  strengths: [String],
+  weaknesses: [String],
+  roleMatchScore: { type: Number, default: 0 }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Resume', resumeSchema);

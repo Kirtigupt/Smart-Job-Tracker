@@ -79,10 +79,14 @@ const JobList = () => {
 
   const getStatusColor = (status) => {
     switch (status) {
+      case 'Saved': return 'bg-slate-500/20 text-slate-400 border-slate-500/30';
+      case 'Interested': return 'bg-purple-500/20 text-purple-400 border-purple-500/30';
       case 'Applied': return 'bg-blue-500/20 text-blue-400 border-blue-500/30';
-      case 'Interview': return 'bg-amber-500/20 text-amber-400 border-amber-500/30';
-      case 'Offer': return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30';
+      case 'Interview Scheduled': return 'bg-amber-500/20 text-amber-400 border-amber-500/30';
+      case 'Interview Completed': return 'bg-orange-500/20 text-orange-400 border-orange-500/30';
+      case 'Offer Received': return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30';
       case 'Rejected': return 'bg-red-500/20 text-red-400 border-red-500/30';
+      case 'Accepted': return 'bg-teal-500/20 text-teal-400 border-teal-500/30';
       default: return 'bg-slate-500/20 text-slate-400 border-slate-500/30';
     }
   };
@@ -149,10 +153,14 @@ const JobList = () => {
             onChange={(e) => setStatusFilter(e.target.value)}
           >
             <option value="">All Statuses</option>
+            <option value="Saved">Saved</option>
+            <option value="Interested">Interested</option>
             <option value="Applied">Applied</option>
-            <option value="Interview">Interview</option>
-            <option value="Offer">Offer</option>
+            <option value="Interview Scheduled">Interview Scheduled</option>
+            <option value="Interview Completed">Interview Completed</option>
+            <option value="Offer Received">Offer Received</option>
             <option value="Rejected">Rejected</option>
+            <option value="Accepted">Accepted</option>
           </select>
         </div>
       </div>
@@ -215,10 +223,14 @@ const JobList = () => {
                         style={{ textAlign: 'center', minWidth: '90px' }}
                         title="Change job status"
                       >
+                        <option value="Saved" className="bg-slate-800 text-white">Saved</option>
+                        <option value="Interested" className="bg-slate-800 text-white">Interested</option>
                         <option value="Applied" className="bg-slate-800 text-white">Applied</option>
-                        <option value="Interview" className="bg-slate-800 text-white">Interview</option>
-                        <option value="Offer" className="bg-slate-800 text-white">Offer</option>
+                        <option value="Interview Scheduled" className="bg-slate-800 text-white">Interview Scheduled</option>
+                        <option value="Interview Completed" className="bg-slate-800 text-white">Interview Completed</option>
+                        <option value="Offer Received" className="bg-slate-800 text-white">Offer Received</option>
                         <option value="Rejected" className="bg-slate-800 text-white">Rejected</option>
+                        <option value="Accepted" className="bg-slate-800 text-white">Accepted</option>
                       </select>
                     </div>
                     <p className="text-blue-400 font-medium text-lg">{job.role}</p>

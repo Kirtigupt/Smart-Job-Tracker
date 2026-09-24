@@ -6,7 +6,8 @@ const {
   updateJob, 
   deleteJob, 
   getJobAnalytics,
-  getJobReminders
+  getJobReminders,
+  syncJobStatus
 } = require('../controllers/jobController');
 const { protect } = require('../middleware/authMiddleware');
 
@@ -16,6 +17,7 @@ router.use(protect); // All job routes are protected
 
 router.route('/analytics').get(getJobAnalytics);
 router.route('/reminders').get(getJobReminders);
+router.route('/sync').post(syncJobStatus);
 
 router.route('/')
   .get(getJobs)

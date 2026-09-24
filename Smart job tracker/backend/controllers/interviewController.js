@@ -1,172 +1,184 @@
-const { OpenAI } = require('openai');
+const { GoogleGenAI } = require('@google/genai');
 const QuestionSet = require('../models/QuestionSet');
+const CompanyQuestion = require('../models/CompanyQuestion');
+const Company = require('../models/Company');
 const InterviewResult = require('../models/InterviewResult');
 const Resume = require('../models/Resume');
+const Roadmap = require('../models/Roadmap');
+
+// Initialize Gemini client if key is available
+const ai = process.env.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }) : null;
 
 exports.generateQuestions = async (req, res) => {
-  const { role, experience, techStack, numQuestions = 10, targetCompany, resumeId } = req.body;
-
-  if (!role || !experience) {
-    return res.status(400).json({ error: 'Role and experience are required.' });
-  }
-
   try {
+    const { role, experience, techStack, type, interviewStyle, targetCompany, resumeId } = req.body;
+    const numQuestions = 10;
+    
+    let hybridQuestions = [];
+    let companyAttributedCount = 0;
+    let genericCuratedCount = 0;
+    let aiCount = 0;
+    let queryLog = "";
+    
+    // Check if targetCompany exists and attempt to fetch verified questions
+    if (targetCompany) {
+      const companyRecord = await Company.findOne({ name: new RegExp(`^${targetCompany}$`, 'i') });
+      if (companyRecord) {
+        const query = {
+          companyId: companyRecord._id,
+          isCompanyAttributed: true,
+          isVerified: true
+        };
+        queryLog = `db.companyquestions.find({\n  "companyId": ObjectId("${companyRecord._id}"),\n  "isCompanyAttributed": true,\n  "isVerified": true\n})`;
+        let dbQuestions = await CompanyQuestion.find(query).limit(15);
+        dbQuestions = dbQuestions.sort(() => 0.5 - Math.random()).slice(0, numQuestions - 3);
+        
+        dbQuestions.forEach(q => {
+          hybridQuestions.push({
+            question: q.question,
+            difficulty: q.difficulty,
+            hint: q.expectedAnswer || 'Think about the core concepts.',
+            company: targetCompany,
+            sourceType: 'Verified Company Question',
+            originalId: q._id
+          });
+          companyAttributedCount++;
+        });
+      }
+    }
+    
+    // Calculate boolean flag
+    const isPreparationMode = targetCompany && companyAttributedCount === 0;
+
+    // Tier 2: Fill gaps with Generic Curated Questions
+    if (hybridQuestions.length < numQuestions - 3) {
+      const remainingForGeneric = (numQuestions - 3) - hybridQuestions.length;
+      let genericQs = await CompanyQuestion.find({
+        isCompanyAttributed: false,
+        isVerified: true
+      }).limit(30);
+      
+      genericQs = genericQs.sort(() => 0.5 - Math.random()).slice(0, remainingForGeneric);
+      
+      genericQs.forEach(q => {
+        hybridQuestions.push({
+          question: q.question,
+          difficulty: q.difficulty,
+          hint: q.expectedAnswer || 'Think about the core concepts.',
+          company: targetCompany || interviewStyle || 'General',
+          sourceType: 'Curated Dataset Question',
+          originalId: q._id
+        });
+        genericCuratedCount++;
+      });
+    }
+
     let resumeContext = '';
+    let resumeQuestionsNeeded = 0;
+    let completedNodesContext = '';
     if (resumeId) {
       const resume = await Resume.findById(resumeId);
       if (resume && resume.parsedText) {
-        resumeContext = `\nCANDIDATE RESUME CONTEXT (Use this to ask highly personalized questions about their specific projects and experience):\n${resume.parsedText.substring(0, 3000)}\n`;
+        resumeContext = `\nCANDIDATE RESUME CONTEXT:\n${resume.parsedText.substring(0, 3000)}\n`;
+        // Only ask for resume questions if we have room
+        resumeQuestionsNeeded = Math.min(3, numQuestions - hybridQuestions.length);
+        
+        if (resume.user) {
+          const roadmap = await Roadmap.findOne({ user: resume.user });
+          if (roadmap && roadmap.completedNodes && roadmap.completedNodes.length > 0) {
+            completedNodesContext = `\nCRITICAL CONTEXT: The candidate has VERIFIED mastery of the following topics: [${roadmap.completedNodes.join(', ')}]. Please generate at least 1 difficult question to test these verified skills.\n`;
+          }
+        }
       }
     }
 
-    const companyContext = targetCompany ? `Specifically target interview patterns and questions frequently asked at ${targetCompany}.` : 'Provide real-world, commonly asked interview questions inspired by top tech companies (like Google, Amazon, Microsoft, TCS, etc.).';
+    const remainingNeeded = numQuestions - hybridQuestions.length - resumeQuestionsNeeded;
+    
+    // Priority 3: AI Generation for Resume and Gap Filling
+    if ((resumeQuestionsNeeded > 0 || remainingNeeded > 0) && ai) {
+      let companyContext = '';
+      if (targetCompany) {
+        companyContext = `Target Company: ${targetCompany}. Match their specific interview style, difficulty, and standard questions.`;
+      } else if (interviewStyle) {
+        companyContext = `Interview Style: ${interviewStyle}. Match this specific interview style, difficulty, and standard questions.`;
+      }
+      
+      const typeContext = type ? `Interview Type: ${type}. Ensure all questions strictly align with this specific round.` : 'Interview Type: General Technical.';
 
-    const prompt = `Generate exactly ${numQuestions} interview questions per category for a ${experience} level ${role}. 
-    Tech stack: ${techStack || 'general'}.
-    ${companyContext}
-    ${resumeContext}
-    Return a JSON object with the following structure:
-    {
-      "technical": [{ "question": "...", "difficulty": "...", "hint": "...", "company": "${targetCompany || 'Google'}" }],
-      "hr": [{ "question": "...", "difficulty": "...", "hint": "...", "company": "${targetCompany || 'Amazon'}" }],
-      "behavioral": [{ "question": "...", "difficulty": "...", "hint": "...", "company": "${targetCompany || 'Microsoft'}" }],
-      "systemDesign": [{ "question": "...", "difficulty": "...", "hint": "...", "company": "${targetCompany || 'Meta'}" }]
-    }`;
+      const prompt = `You are a Senior Technical Recruiter and Interviewer at a top tier company.
+      Generate exactly ${resumeQuestionsNeeded + remainingNeeded} highly realistic interview questions for a ${experience} level ${role}.
+      ${companyContext}
+      ${typeContext}
+      ${completedNodesContext}
+      
+      ${resumeContext ? `IMPORTANT: Generate exactly ${resumeQuestionsNeeded} questions specifically based on their attached resume. Label their sourceType as "Resume-Based AI Question".` : ''}
+      Generate exactly ${remainingNeeded} questions to fill the gap. Label their sourceType as "AI Follow-Up Question".
+      
+      Format your response EXACTLY as a JSON array of objects. Do not use markdown backticks. Do not include any other text.
+      Each object must have exactly these keys:
+      - "question" (string: the actual question to ask)
+      - "difficulty" (string: "Easy", "Medium", "Hard")
+      - "hint" (string: a short hint)
+      - "sourceType" (string: must be "Resume-Based AI Question" or "AI Follow-Up Question")
+      
+      JSON Array format: [{ "question": "...", "difficulty": "...", "hint": "...", "sourceType": "..." }]`;
 
-    if (!process.env.OPENAI_API_KEY) {
-      console.log('OpenAI API key missing. Falling back to mock data.');
-      throw { status: 429, error: { code: 'missing_key' } };
+      try {
+        const response = await ai.models.generateContent({
+          model: 'gemini-2.5-pro',
+          contents: prompt,
+          config: {
+              temperature: 0.7,
+              responseMimeType: "application/json"
+          }
+        });
+
+        const jsonStr = response.text;
+        let parsedAIQuestions = JSON.parse(jsonStr);
+        
+        parsedAIQuestions.forEach(q => {
+          hybridQuestions.push({
+            question: q.question,
+            difficulty: q.difficulty || 'Medium',
+            hint: q.hint || 'No hint provided.',
+            company: targetCompany || interviewStyle || 'General',
+            sourceType: q.sourceType || 'AI Follow-Up Question'
+          });
+          aiCount++;
+        });
+      } catch (err) {
+        console.error("AI Generation failed during hybrid fallback:", err);
+      }
     }
 
-    const openai = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY,
-    });
+    // Fallback if both DB and AI fail to reach 10
+    while (hybridQuestions.length < numQuestions) {
+      hybridQuestions.push({
+        question: `Mock Question ${hybridQuestions.length + 1} for ${interviewStyle || 'Tech Co'}`,
+        difficulty: 'Medium',
+        hint: 'Think out loud.',
+        company: interviewStyle || 'General',
+        sourceType: 'AI Follow-Up Question'
+      });
+      aiCount++;
+    }
 
-    const completion = await openai.chat.completions.create({
-      messages: [
-        { role: "system", content: "You are an expert technical interviewer that returns strictly structured JSON." },
-        { role: "user", content: prompt }
-      ],
-      model: "gpt-3.5-turbo",
-      response_format: { type: "json_object" },
-    });
+    // Shuffle the final hybrid array
+    hybridQuestions = hybridQuestions.sort(() => 0.5 - Math.random());
 
-    const generatedData = JSON.parse(completion.choices[0].message.content);
-
-    // Save to database
     const newQuestionSet = new QuestionSet({
-      role,
-      experience,
-      techStack,
-      ...generatedData
+      role, experience, techStack,
+      technical: hybridQuestions,
+      companyAttributedCount: companyAttributedCount,
+      genericCuratedCount: genericCuratedCount,
+      aiQuestionCount: aiCount
     });
-    
-    await newQuestionSet.save();
 
-    res.json(generatedData);
+    await newQuestionSet.save();
+    return res.status(200).json({ success: true, data: newQuestionSet, isPreparationMode, queryLog });
   } catch (error) {
     console.error('Error generating questions:', error);
-    
-    if (error.status === 429 || (error.error && error.error.code === 'insufficient_quota')) {
-      // Fallback to mock data
-      console.log('OpenAI quota exceeded. Returning mock data.');
-      
-      // Helper to generate N mock items randomly
-      const generateMockItems = (baseArray, count) => {
-        const shuffled = [...baseArray].sort(() => 0.5 - Math.random());
-        const result = [];
-        for (let i = 0; i < count; i++) {
-          const item = shuffled[i % shuffled.length];
-          // If we loop through the whole array, just add a variation tag
-          result.push({ ...item, question: i >= shuffled.length ? `${item.question} (Variation ${Math.floor(i / shuffled.length) + 1})` : item.question });
-        }
-        return result;
-      };
-
-      // Domain specific logic
-      const roleStr = (role || "").toLowerCase();
-      let baseTech = [];
-      let baseSystem = [];
-
-      if (roleStr.includes('data') || roleStr.includes('machine') || roleStr.includes('ai')) {
-        baseTech = [
-          { question: "How does Random Forest work, and how does it prevent overfitting?", difficulty: "Intermediate", hint: "Discuss ensemble learning and bagging.", company: "Google" },
-          { question: "Explain the difference between L1 and L2 regularization.", difficulty: "Beginner", hint: "Lasso vs Ridge, feature selection vs weight penalty.", company: "Amazon" },
-          { question: "Write a SQL query to find the second highest salary from an Employee table.", difficulty: "Intermediate", hint: "Use ORDER BY and LIMIT/OFFSET, or subqueries.", company: "Microsoft" },
-          { question: "How would you handle a dataset with severely imbalanced classes?", difficulty: "Advanced", hint: "SMOTE, undersampling, or adjusting class weights.", company: "Meta" },
-          { question: "Explain the architecture of a CNN and how pooling layers work.", difficulty: "Advanced", hint: "Feature extraction, spatial hierarchies.", company: "Tesla" },
-          { question: "How do you detect and handle outliers in a dataset using Pandas?", difficulty: "Intermediate", hint: "Z-score or IQR methods.", company: "TCS" }
-        ];
-        baseSystem = [
-          { question: "Design a recommendation system for an e-commerce platform.", difficulty: "Advanced", hint: "Collaborative filtering vs content-based.", company: "Amazon" },
-          { question: "How would you deploy and serve a machine learning model at scale?", difficulty: "Advanced", hint: "Kubernetes, REST APIs, model registries.", company: "Uber" },
-          { question: "Design a fraud detection system for credit card transactions.", difficulty: "Advanced", hint: "Real-time streaming, latency constraints, feature engineering.", company: "Stripe" }
-        ];
-      } else if (roleStr.includes('mern') || roleStr.includes('react') || roleStr.includes('node') || roleStr.includes('stack')) {
-        baseTech = [
-          { question: "How does the virtual DOM work in React?", difficulty: "Beginner", hint: "Reconciliation and diffing algorithm.", company: "Meta" },
-          { question: "Explain the concept of closures in JavaScript and provide a use case.", difficulty: "Intermediate", hint: "Data privacy, functional programming.", company: "Google" },
-          { question: "How does Node.js handle asynchronous operations despite being single-threaded?", difficulty: "Intermediate", hint: "Event loop, libuv, worker threads.", company: "Netflix" },
-          { question: "Explain how you would implement JWT authentication in a MERN app.", difficulty: "Intermediate", hint: "Access tokens vs refresh tokens, HTTP-only cookies.", company: "Amazon" },
-          { question: "What are React Hooks? Explain the difference between useEffect and useLayoutEffect.", difficulty: "Advanced", hint: "Execution timing, blocking paints.", company: "Microsoft" },
-          { question: "Write a MongoDB aggregation pipeline to group users by city and count them.", difficulty: "Intermediate", hint: "Use $group and $count.", company: "TCS" }
-        ];
-        baseSystem = [
-          { question: "Design a real-time collaborative document editor like Google Docs.", difficulty: "Advanced", hint: "WebSockets, Operational Transformation (OT), CRDTs.", company: "Google" },
-          { question: "How would you design a highly scalable URL shortener?", difficulty: "Intermediate", hint: "Hashing algorithms, database choices, caching.", company: "Infosys" },
-          { question: "Design the architecture for a video streaming platform.", difficulty: "Advanced", hint: "CDN, video transcoding, adaptive bitrate streaming.", company: "Netflix" }
-        ];
-      } else {
-        baseTech = [
-          { question: `What is the core architecture of ${techStack || role}?`, difficulty: "Intermediate", hint: "Discuss how components communicate.", company: "Accenture" },
-          { question: "Can you explain a difficult technical problem you solved recently?", difficulty: "Advanced", hint: "Use a specific real-world scenario.", company: "Google" },
-          { question: "How do you handle error states and edge cases in your code?", difficulty: "Beginner", hint: "Mention try-catch and input validation.", company: "TCS" },
-          { question: "What are the key performance bottlenecks you typically look for?", difficulty: "Advanced", hint: "Think about I/O, memory leaks, and CPU bound tasks.", company: "Amazon" },
-          { question: "Explain the concept of asynchronous programming.", difficulty: "Beginner", hint: "Discuss event loops or promises.", company: "Microsoft" },
-          { question: "How do you ensure your code is secure against common vulnerabilities?", difficulty: "Intermediate", hint: "Mention OWASP top 10 like SQLi or XSS.", company: "Infosys" }
-        ];
-        baseSystem = [
-          { question: "How would you design a scalable web app?", difficulty: "Advanced", hint: "Consider load balancers and microservices.", company: "Amazon" },
-          { question: "Design a URL shortener like bit.ly.", difficulty: "Intermediate", hint: "Discuss database schema and hashing.", company: "Wipro" },
-          { question: "Design a real-time chat application.", difficulty: "Advanced", hint: "Discuss WebSockets and database sharding.", company: "Meta" }
-        ];
-      }
-      
-      const baseHr = [
-        { question: "Why do you want to work here?", difficulty: "Beginner", hint: "Be honest and research the company.", company: "Google" },
-        { question: "Where do you see yourself in 5 years?", difficulty: "Beginner", hint: "Focus on growth and alignment with the role.", company: "Amazon" },
-        { question: "What are your salary expectations?", difficulty: "Intermediate", hint: "Provide a realistic range based on market research.", company: "Microsoft" },
-        { question: "Why did you leave your last job?", difficulty: "Intermediate", hint: "Keep it positive and focused on seeking new opportunities.", company: "TCS" },
-        { question: "What is your greatest weakness?", difficulty: "Beginner", hint: "Mention a real weakness and how you are working to improve it.", company: "Infosys" }
-      ];
-      
-      const baseBehavioral = [
-        { question: "Tell me about a time you faced a conflict with a team member.", difficulty: "Intermediate", hint: "Use the STAR method.", company: "Amazon" },
-        { question: "Describe a situation where you had to meet a tight deadline.", difficulty: "Beginner", hint: "Focus on prioritization and time management.", company: "Microsoft" },
-        { question: "How do you handle receiving critical feedback?", difficulty: "Advanced", hint: "Show humility and a willingness to learn.", company: "Google" },
-        { question: "Tell me about a time you took the initiative on a project.", difficulty: "Intermediate", hint: "Highlight leadership and proactivity.", company: "Meta" },
-        { question: "Give an example of a time you had to explain a complex technical issue to a non-technical person.", difficulty: "Advanced", hint: "Focus on analogies and clear communication.", company: "Apple" }
-      ];
-
-      const mockData = {
-        technical: generateMockItems(baseTech, numQuestions),
-        hr: generateMockItems(baseHr, numQuestions),
-        behavioral: generateMockItems(baseBehavioral, numQuestions),
-        systemDesign: generateMockItems(baseSystem, numQuestions)
-      };
-      
-      const newQuestionSet = new QuestionSet({
-        role,
-        experience,
-        techStack,
-        ...mockData
-      });
-      await newQuestionSet.save();
-      
-      return res.json(mockData);
-    }
-    
-    res.status(500).json({ error: 'Failed to generate questions: ' + (error.message || 'Unknown error') });
+    res.status(500).json({ message: 'Server error generating questions.' });
   }
 };
 
@@ -178,48 +190,38 @@ exports.evaluateAnswers = async (req, res) => {
   }
 
   try {
-    const prompt = `Evaluate the following interview answers. 
-    ${JSON.stringify(answers)}
-    
-    Return a strictly formatted JSON object with the following structure:
-    {
-      "overallScore": 85,
-      "technicalScore": 80,
-      "communicationScore": 90,
-      "confidenceScore": 85,
-      "strengths": ["Clear communication", "Good understanding of fundamentals"],
-      "weaknesses": ["Lacked depth in system design", "Missed edge cases"],
-      "missingConcepts": ["Load balancing details", "Database sharding"],
-      "idealAnswer": "A comprehensive example of how they should have answered...",
-      "summary": "You did a solid job overall, but..."
-    }`;
-
-    if (!process.env.OPENAI_API_KEY) {
-      console.log('OpenAI API key missing. Falling back to mock session data.');
-      throw { status: 429, error: { code: 'missing_key' } };
-    }
-
-    const openai = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY,
-    });
-
-    const completion = await openai.chat.completions.create({
-      messages: [
-        { role: "system", content: "You are an expert technical interviewer evaluating candidates. Return strictly structured JSON." },
-        { role: "user", content: prompt }
-      ],
-      model: "gpt-3.5-turbo",
-      response_format: { type: "json_object" },
-    });
-
-    const evaluationData = JSON.parse(completion.choices[0].message.content);
-    res.json(evaluationData);
-  } catch (error) {
-    console.error('Error evaluating answers:', error);
-    
-    if (error.status === 429 || (error.error && error.error.code === 'insufficient_quota')) {
-      console.log('OpenAI quota exceeded. Running Smart Fallback Algorithm.');
+    if (ai) {
+      const prompt = `Evaluate the following interview answers provided by a candidate.
+      Answers payload: ${JSON.stringify(answers)}
       
+      Return a strictly formatted JSON object with the following structure:
+      {
+        "overallScore": 85,
+        "technicalScore": 80,
+        "communicationScore": 90,
+        "confidenceScore": 85,
+        "strengths": ["Clear communication", "Good understanding of fundamentals"],
+        "weaknesses": ["Lacked depth in system design", "Missed edge cases"],
+        "missingConcepts": ["Load balancing details", "Database sharding"],
+        "weakTopics": ["System Design", "Dynamic Programming"],
+        "idealAnswer": "A comprehensive example of how they should have answered...",
+        "summary": "You did a solid job overall, but..."
+      }
+      Do not include markdown blocks. Just valid JSON.`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-pro',
+        contents: prompt,
+        config: {
+            temperature: 0.3,
+            responseMimeType: "application/json"
+        }
+      });
+
+      const evaluationData = JSON.parse(response.text);
+      return res.json(evaluationData);
+    } else {
+      // Smart Fallback
       const mockEvaluation = {
         overallScore: 0,
         technicalScore: 0,
@@ -229,106 +231,187 @@ exports.evaluateAnswers = async (req, res) => {
         strengths: [],
         weaknesses: [],
         missingConcepts: [],
+        weakTopics: ["Data Structures", "Algorithms"],
         questionAnalysis: [],
-        idealAnswer: "In a real interview, an ideal response incorporates the STAR method (Situation, Task, Action, Result) for behavioral questions, and clearly outlines assumptions, data models, and architectural components for system design.",
-        summary: ""
+        idealAnswer: "In a real interview, an ideal response incorporates the STAR method and clearly outlines assumptions and technical tradeoffs.",
+        summary: "This is a local evaluation because the AI API key is missing. Add GEMINI_API_KEY to your .env to unlock full AI evaluations."
       };
 
       let totalScore = 0;
-      const weakPhrases = ['i dont know', 'not sure', 'um', 'uh', 'forgot', 'no answer provided'];
-      const strongPhrases = ['because', 'however', 'for example', 'specifically', 'scalable', 'performance', 'trade-off', 'therefore', 'moreover'];
-
       answers.forEach((ans) => {
         const text = (ans.answer || "").toLowerCase();
         const wordCount = text.split(/\s+/).filter(w => w.length > 0).length;
-        
-        let score = 50; // Base score
+        let score = 50; 
         if (wordCount > 40) score += 25;
         else if (wordCount > 20) score += 15;
         else if (wordCount < 5) score -= 30;
 
-        weakPhrases.forEach(wp => {
-          if (text.includes(wp)) { score -= 15; }
-        });
-        strongPhrases.forEach(sp => {
-          if (text.includes(sp)) { score += 10; }
-        });
-
         score = Math.max(10, Math.min(100, score));
         totalScore += score;
-
-        mockEvaluation.questionAnalysis.push({
-          question: ans.question,
-          providedAnswer: ans.answer,
-          score: score,
-          feedback: score >= 80 ? "Excellent response. Good length and analytical language." : 
-                    score >= 50 ? "Average response. Could use more depth, specific examples, and technical terms." : 
-                    "Weak response. Needs significantly more detail and confidence."
-        });
       });
 
       const averageScore = answers.length > 0 ? Math.floor(totalScore / answers.length) : 0;
       mockEvaluation.overallScore = averageScore;
-      mockEvaluation.technicalScore = Math.max(10, Math.min(100, averageScore + Math.floor(Math.random() * 10 - 5)));
-      mockEvaluation.communicationScore = Math.max(10, Math.min(100, averageScore + Math.floor(Math.random() * 10)));
-      mockEvaluation.confidenceScore = Math.max(10, Math.min(100, averageScore + Math.floor(Math.random() * 20 - 10)));
+      mockEvaluation.technicalScore = Math.max(10, Math.min(100, averageScore + 5));
+      mockEvaluation.communicationScore = Math.max(10, Math.min(100, averageScore - 5));
+      mockEvaluation.confidenceScore = averageScore;
 
-      if (averageScore >= 80) {
-        mockEvaluation.hiringRecommendation = "Strong Hire";
-        mockEvaluation.summary = "Exceptional performance! You demonstrated deep technical knowledge and communicated your ideas perfectly.";
-        mockEvaluation.strengths = ["Clear and concise communication style.", "Strong understanding of core fundamentals.", "Excellent problem-solving approach."];
-        mockEvaluation.weaknesses = ["Could go slightly deeper into absolute edge cases."];
-      } else if (averageScore >= 60) {
-        mockEvaluation.hiringRecommendation = "Hire";
-        mockEvaluation.summary = "Solid performance. You have a good grasp of the concepts, but there is room for improvement in your depth of explanation.";
-        mockEvaluation.strengths = ["Good foundational knowledge.", "Able to articulate basic concepts well."];
-        mockEvaluation.weaknesses = ["Some answers lacked real-world examples.", "Hesitated on complex trade-offs."];
-        mockEvaluation.missingConcepts = ["Advanced asynchronous patterns", "Specific database indexing strategies"];
-      } else {
-        mockEvaluation.hiringRecommendation = "Needs Improvement";
-        mockEvaluation.summary = "Your responses were brief or lacked confidence. Focus on expanding your answers with specific examples and technical depth.";
-        mockEvaluation.strengths = ["Willingness to attempt questions."];
-        mockEvaluation.weaknesses = ["Answers were too short.", "Used uncertain language or filler words.", "Lacked technical depth."];
-        mockEvaluation.missingConcepts = ["Core system design principles", "Basic problem-solving frameworks (STAR method)"];
-      }
-      
-      return res.json(mockEvaluation);
+      res.json(mockEvaluation);
     }
-    
-    res.status(500).json({ error: 'Failed to evaluate answers: ' + (error.message || 'Unknown error') });
+  } catch (error) {
+    console.error('Error evaluating answers:', error);
+    res.status(500).json({ error: error.message });
   }
 };
 
 exports.saveResult = async (req, res) => {
   try {
-    const { role, overallScore, technicalScore, communicationScore, confidenceScore, strengths, weaknesses, feedback } = req.body;
+    const { role, overallScore, technicalScore, communicationScore, confidenceScore, strengths, weaknesses, weakTopics, feedback } = req.body;
     
-    const result = new InterviewResult({
+    const newResult = new InterviewResult({
       user: req.user._id,
-      role: role || 'General',
-      overallScore,
-      technicalScore,
-      communicationScore,
-      confidenceScore,
+      role: role || 'Software Engineer',
+      overallScore: overallScore || 0,
+      technicalScore: technicalScore || 0,
+      communicationScore: communicationScore || 0,
+      confidenceScore: confidenceScore || 0,
       strengths: strengths || [],
       weaknesses: weaknesses || [],
       feedback: feedback || ''
     });
 
-    await result.save();
-    res.status(201).json({ message: 'Interview performance saved successfully.', result });
+    await newResult.save();
+    
+    // Background task to inject weak topics into roadmap
+    if (weakTopics && weakTopics.length > 0) {
+      injectWeakTopicsToRoadmap(req.user._id, weakTopics).catch(console.error);
+    }
+
+    res.status(201).json({ success: true, data: newResult });
   } catch (error) {
     console.error('Error saving interview result:', error);
-    res.status(500).json({ error: 'Failed to save interview result.' });
+    res.status(500).json({ message: 'Server error saving result.' });
   }
 };
 
 exports.getHistory = async (req, res) => {
   try {
-    const history = await InterviewResult.find({ user: req.user._id }).sort({ date: 1 });
-    res.json(history);
+    const results = await InterviewResult.find({ user: req.user._id }).sort({ date: -1 });
+    res.status(200).json({ success: true, data: results });
   } catch (error) {
-    console.error('Error fetching interview history:', error);
-    res.status(500).json({ error: 'Failed to fetch interview history.' });
+    console.error('Error fetching interview results:', error);
+    res.status(500).json({ message: 'Server error fetching results.' });
+  }
+};
+
+exports.evaluateAndFollowup = async (req, res) => {
+  // Not used in new UI, placeholder to prevent crash
+  res.status(200).json({ success: true });
+};
+
+exports.getCompanyStats = async (req, res) => {
+  try {
+    const companies = await Company.find().sort({ name: 1 });
+    const stats = [];
+    
+    for (const company of companies) {
+      const verifiedCount = await CompanyQuestion.countDocuments({ 
+        companyId: company._id, 
+        isCompanyAttributed: true, 
+        isVerified: true 
+      });
+      stats.push({ name: company.name, id: company._id, verifiedCount });
+    }
+    
+    res.status(200).json({ success: true, data: stats });
+  } catch (error) {
+    console.error('Error fetching company stats:', error);
+    res.status(500).json({ message: 'Server error fetching company stats.' });
+  }
+};
+
+async function injectWeakTopicsToRoadmap(userId, weakTopics) {
+  try {
+    if (!ai) return;
+    const roadmap = await Roadmap.findOne({ user: userId });
+    if (!roadmap) return;
+
+    for (const topic of weakTopics) {
+      // Check if topic is already in improvement nodes
+      const exists = roadmap.improvementNodes.some(n => n.title.toLowerCase().includes(topic.toLowerCase()));
+      if (exists) continue;
+
+      const prompt = `Generate a detailed learning path node for a software engineer trying to master the topic: "${topic}".
+      Return a strictly formatted JSON object matching this schema:
+      {
+        "id": "slugified-id",
+        "title": "The name of the topic",
+        "description": "A 2-sentence description",
+        "timeEstimate": "e.g., 5 Hours",
+        "difficulty": "Intermediate",
+        "prerequisites": ["Basic Programming"],
+        "objectives": ["Understand X", "Implement Y"],
+        "youtubePlaylists": [
+          { "title": "Crash Course", "url": "https://youtube.com/results?search_query=${encodeURIComponent(topic)}+tutorial", "level": "Beginner" }
+        ],
+        "practiceQuestions": [
+          { "title": "Practice Problems", "url": "https://leetcode.com/problemset/all/?search=${encodeURIComponent(topic)}", "platform": "LeetCode" }
+        ],
+        "resources": [
+          { "title": "Documentation", "url": "https://google.com/search?q=${encodeURIComponent(topic)}+documentation", "type": "docs" }
+        ]
+      }
+      Only return valid JSON, no markdown blocks.`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-pro',
+        contents: prompt,
+        config: {
+            temperature: 0.2,
+            responseMimeType: "application/json"
+        }
+      });
+
+      const nodeData = JSON.parse(response.text);
+      roadmap.improvementNodes.push(nodeData);
+    }
+
+    await roadmap.save();
+    console.log(`Injected ${weakTopics.length} weak topics into roadmap for user ${userId}`);
+  } catch (error) {
+    console.error('Error injecting weak topics to roadmap:', error);
+  }
+}
+
+exports.getCompanyStats = async (req, res) => {
+  try {
+    const stats = await CompanyQuestion.aggregate([
+      { $match: { isCompanyAttributed: true, isVerified: true } },
+      {
+        $group: {
+          _id: '$companyId',
+          count: { $sum: 1 }
+        }
+      },
+      {
+        $lookup: {
+          from: 'companies',
+          localField: '_id',
+          foreignField: '_id',
+          as: 'company'
+        }
+      },
+      { $unwind: '$company' },
+      {
+        $project: {
+          _id: 0,
+          name: '$company.name',
+          count: 1
+        }
+      }
+    ]);
+    res.json(stats);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
 };
