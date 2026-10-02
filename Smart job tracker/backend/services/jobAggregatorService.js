@@ -1,5 +1,6 @@
 const axios = require('axios');
 const JobListing = require('../models/JobListing');
+const { normalizeRemotiveJob, normalizeArbeitnowJob } = require('../utils/jobNormalizer');
 
 /**
  * Service to aggregate jobs from multiple free public APIs
@@ -27,22 +28,7 @@ const providers = [
         }
 
         remotiveJobs.forEach(job => {
-          jobs.push({
-            externalId: `remotive_${job.id}`,
-            title: job.title,
-            companyName: job.company_name,
-            companyLogo: job.company_logo || '',
-            location: job.candidate_required_location || 'Remote',
-            workMode: 'Remote',
-            salaryRange: job.salary || '',
-            description: job.description,
-            requirements: job.tags || [],
-            sourceUrl: job.url,
-            postedDate: new Date(job.publication_date),
-            sourceApi: 'Remotive',
-            tags: job.tags || [],
-            isInternal: false
-          });
+          jobs.push(normalizeRemotiveJob(job));
         });
       }
       return jobs;
@@ -69,22 +55,7 @@ const providers = [
         arbeitJobs = arbeitJobs.slice(0, limit);
 
         arbeitJobs.forEach(job => {
-          jobs.push({
-            externalId: `arbeitnow_${job.slug}`,
-            title: job.title,
-            companyName: job.company_name,
-            companyLogo: '',
-            location: job.location || 'Remote',
-            workMode: job.remote ? 'Remote' : 'Onsite',
-            salaryRange: '',
-            description: job.description,
-            requirements: job.tags || [],
-            sourceUrl: job.url,
-            postedDate: new Date(job.created_at * 1000),
-            sourceApi: 'Arbeitnow',
-            tags: job.tags || [],
-            isInternal: false
-          });
+          jobs.push(normalizeArbeitnowJob(job));
         });
       }
       return jobs;
@@ -113,7 +84,7 @@ exports.syncExternalJobs = async (query = '', category = '', limit = 20) => {
   try {
     const sixHoursAgo = new Date(Date.now() - 6 * 60 * 60 * 1000);
     // Never delete our curated fallback data (isInternal: true)
-    await JobListing.deleteMany({ isInternal: false, updatedAt: { $lt: sixHoursAgo } });
+    // await JobListing.deleteMany({ isInternal: false, updatedAt: { $lt: sixHoursAgo } }); // Removed during normalization step
   } catch (err) {
     console.error('Error cleaning up stale jobs:', err.message);
   }
