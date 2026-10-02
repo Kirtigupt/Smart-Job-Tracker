@@ -24,11 +24,29 @@ const jobListingSchema = new mongoose.Schema({
   },
   workMode: {
     type: String,
+    enum: ['Remote', 'Hybrid', 'Onsite', 'REMOTE', 'HYBRID', 'ONSITE', ''],
+    default: ''
+  },
+  jobType: {
+    type: String,
+    enum: ['Full Time', 'Part Time', 'Contract', 'Freelance', 'Internship', 'FULL_TIME', 'PART_TIME', 'CONTRACT', 'FREELANCE', 'INTERNSHIP', ''],
     default: ''
   },
   salaryRange: {
     type: String,
     default: ''
+  },
+  salaryMin: {
+    type: Number,
+    default: null
+  },
+  salaryMax: {
+    type: Number,
+    default: null
+  },
+  currency: {
+    type: String,
+    default: 'USD'
   },
   description: {
     type: String,
@@ -43,6 +61,10 @@ const jobListingSchema = new mongoose.Schema({
     default: ''
   },
   postedDate: {
+    type: Date,
+    default: Date.now
+  },
+  lastSeenAt: {
     type: Date,
     default: Date.now
   },
@@ -73,8 +95,8 @@ const jobListingSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['Active', 'Closed'],
-    default: 'Active'
+    enum: ['Active', 'Closed', 'Expired', 'ACTIVE', 'CLOSED', 'EXPIRED'],
+    default: 'ACTIVE'
   }
 }, { timestamps: true });
 
@@ -83,5 +105,11 @@ jobListingSchema.index(
   { title: 'text', tags: 'text', companyName: 'text', description: 'text' },
   { weights: { title: 10, tags: 5, companyName: 3, description: 1 }, name: 'TextIndex' }
 );
+
+// Indexes for fast UI filtering and background cron queries
+jobListingSchema.index({ status: 1 });
+jobListingSchema.index({ sourceApi: 1, lastSeenAt: 1 });
+jobListingSchema.index({ workMode: 1 });
+jobListingSchema.index({ jobType: 1 });
 
 module.exports = mongoose.model('JobListing', jobListingSchema);
