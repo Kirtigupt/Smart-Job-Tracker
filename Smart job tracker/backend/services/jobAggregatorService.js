@@ -64,46 +64,87 @@ const providers = [
   // Add new providers here seamlessly
 ];
 
-exports.syncExternalJobs = async (query = '', category = '', limit = 20) => {
-  let aggregatedJobs = [];
+exports.syncExternalJobs = async () => {
+  const stats = {};
+  const syncTime = new Date();
+  const limit = 500; // Large limit for background fetching
 
   // Execute all registered providers in parallel
   const results = await Promise.allSettled(
-    providers.map(provider => provider.fetch(query, category, limit))
+    providers.map(provider => provider.fetch('', '', limit).then(jobs => ({ name: provider.name, jobs })))
   );
 
-  results.forEach((result, index) => {
+  for (let index = 0; index < results.length; index++) {
+    const result = results[index];
+    const providerName = providers[index].name;
+
     if (result.status === 'fulfilled') {
-      aggregatedJobs = aggregatedJobs.concat(result.value);
-    } else {
-      console.error(`Error fetching from ${providers[index].name} API:`, result.reason.message);
-    }
-  });
+      const { jobs } = result.value;
+      const bulkOps = jobs.map(jobData => {
+        jobData.lastSeenAt = syncTime;
+        jobData.status = 'ACTIVE';
+        return {
+          updateOne: {
+            filter: { externalId: jobData.externalId },
+            update: { $set: jobData },
+            upsert: true
+          }
+        };
+      });
 
-  // Clean up stale cache (jobs older than 6 hours)
-  try {
-    const sixHoursAgo = new Date(Date.now() - 6 * 60 * 60 * 1000);
-    // Never delete our curated fallback data (isInternal: true)
-    // await JobListing.deleteMany({ isInternal: false, updatedAt: { $lt: sixHoursAgo } }); // Removed during normalization step
-  } catch (err) {
-    console.error('Error cleaning up stale jobs:', err.message);
-  }
-
-  // Cache fetched jobs in DB using bulk operations to optimize performance
-  if (aggregatedJobs.length > 0) {
-    try {
-      const bulkOps = aggregatedJobs.map(jobData => ({
-        updateOne: {
-          filter: { externalId: jobData.externalId },
-          update: { $set: jobData },
-          upsert: true
+      if (bulkOps.length > 0) {
+        try {
+          await JobListing.bulkWrite(bulkOps, { ordered: false });
+        } catch (dbErr) {
+          console.error(`Error saving ${providerName} jobs to DB:`, dbErr.message);
         }
-      }));
-      await JobListing.bulkWrite(bulkOps, { ordered: false });
-    } catch (dbErr) {
-      console.error('Error saving jobs to DB:', dbErr.message);
+      }
+
+      stats[providerName] = {
+        status: 'SUCCESS',
+        fetched: jobs.length,
+        normalized: jobs.length,
+        upserted: bulkOps.length,
+        syncTime
+      };
+    } else {
+      console.error(`Error fetching from ${providerName} API:`, result.reason.message);
+      stats[providerName] = {
+        status: 'FAILURE',
+        error: result.reason.message
+      };
     }
   }
 
-  return aggregatedJobs;
+  // SAFE EXPIRATION LOGIC
+  // A provider's jobs may ONLY be considered for expiration after that provider's sync succeeds.
+  // Never expire curated jobs (isInternal: true).
+  const expirationHours = parseInt(process.env.JOB_EXPIRATION_HOURS) || 72;
+  const expirationThreshold = new Date(Date.now() - expirationHours * 60 * 60 * 1000);
+
+  for (const providerName of Object.keys(stats)) {
+    const providerStat = stats[providerName];
+    if (providerStat.status === 'SUCCESS') {
+      try {
+        const expireRes = await JobListing.updateMany(
+          { 
+            isInternal: false,
+            sourceApi: providerName,
+            status: 'ACTIVE',
+            lastSeenAt: { $lt: expirationThreshold }
+          },
+          { $set: { status: 'EXPIRED' } }
+        );
+        providerStat.expired = expireRes.modifiedCount || 0;
+      } catch (err) {
+        console.error(`Error expiring stale jobs for ${providerName}:`, err.message);
+        providerStat.expired = 0;
+      }
+    } else {
+      // Keep existing jobs untouched if provider fails
+      providerStat.expired = 0;
+    }
+  }
+
+  return stats;
 };
