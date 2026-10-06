@@ -68,37 +68,26 @@ exports.searchJobs = async (req, res) => {
     let cachedJobs = [];
     // Do NOT fetch from external API during pagination. Read from MongoDB only.
 
-    let dbQuery = { status: 'Active' };
+    let dbQuery = { status: { $in: ['Active', 'ACTIVE'] } };
+    
+    // IMPORTANT LIVE-JOB RULE: Normal search must NOT return curated/internal jobs
+    if (isInternal === 'true') {
+      dbQuery.isInternal = true;
+    } else {
+      dbQuery.isInternal = false;
+    }
+
     let sortObj = { postedDate: -1 };
     
-    // 1. Strict Relevance Search
-    // Instead of a broad $text search which treats space as OR, we use a strict $and regex search
-    // to ensure ALL words in the user's query are present in highly relevant fields.
+    // 1. Unified Search
     if (query) {
-      const escapeRegex = (text) => text.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
-      const words = query.trim().split(/\s+/).filter(w => w.length > 0);
-      
-      const andConditions = words.map(word => {
-        // Use word boundaries \b to ensure "Java" doesn't match "JavaScript"
-        const regex = new RegExp('\\b' + escapeRegex(word) + '\\b', 'i');
-        return {
-          $or: [
-            { title: { $regex: regex } },
-            { tags: { $regex: regex } },
-            { jobCategory: { $regex: regex } }
-          ]
-        };
-      });
-
-      // Require all words to be found in the document (Strict Filtering)
-      dbQuery.$and = andConditions;
-      
-      // Also apply $text search to calculate relevance scores (Intelligent Ranking)
-      // The $text index weightings (title highest) will rank the strict results perfectly
       const expandedQuery = expandSearchQuery(query);
       dbQuery.$text = { $search: expandedQuery };
-      sortObj = { score: { $meta: 'textScore' } };
+      sortObj = { score: { $meta: 'textScore' }, postedDate: -1 };
     }
+
+    // Initialize $and array to correctly combine complex OR-based filters
+    dbQuery.$and = [];
 
     // 2. Advanced Filters
     if (workMode) {
@@ -111,40 +100,22 @@ exports.searchJobs = async (req, res) => {
     
     if (jobType) {
       const typeRegex = new RegExp(jobType.replace('-', '.*'), 'i');
-      if (dbQuery.$and) {
-         dbQuery.$and.push({
-           $or: [
-             { description: { $regex: typeRegex } },
-             { tags: { $regex: typeRegex } }
-           ]
-         });
-      } else {
-         dbQuery.$or = [
-           { description: { $regex: typeRegex } },
-           { tags: { $regex: typeRegex } }
-         ];
-      }
-    }
-
-    if (isInternal === 'true') {
-      dbQuery.isInternal = true;
+      dbQuery.$and.push({
+        $or: [
+          { description: { $regex: typeRegex } },
+          { tags: { $regex: typeRegex } }
+        ]
+      });
     }
 
     if (category) {
       const catRegex = new RegExp(category, 'i');
-      if (dbQuery.$and) {
-         dbQuery.$and.push({
-           $or: [
-             { tags: { $regex: catRegex } },
-             { jobCategory: { $regex: catRegex } }
-           ]
-         });
-      } else {
-         dbQuery.$or = [
-           { tags: { $regex: catRegex } },
-           { jobCategory: { $regex: catRegex } }
-         ];
-      }
+      dbQuery.$and.push({
+        $or: [
+          { tags: { $regex: catRegex } },
+          { jobCategory: { $regex: catRegex } }
+        ]
+      });
     }
 
     if (location) {
@@ -154,19 +125,24 @@ exports.searchJobs = async (req, res) => {
     if (skills) {
       const skillsArray = skills.split(',').map(s => s.trim()).filter(s => s.length > 0);
       if (skillsArray.length > 0) {
-        const skillsRegex = skillsArray.map(s => new RegExp(s.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&'), 'i'));
+        const escapeRegex = (text) => text.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
+        const skillsRegex = skillsArray.map(s => new RegExp(escapeRegex(s), 'i'));
         // Require all selected skills
-        if (!dbQuery.$and) dbQuery.$and = [];
         skillsRegex.forEach(regex => {
           dbQuery.$and.push({ tags: { $regex: regex } });
         });
       }
     }
 
+    // Cleanup empty $and array so MongoDB doesn't throw an error
+    if (dbQuery.$and.length === 0) {
+      delete dbQuery.$and;
+    }
+
     const skip = (pageNum - 1) * limitNum;
     let jobs = [];
     let total = 0;
-    let isFallback = false;
+    let isFallback = false; // Preserved for API response shape
     
     const executeQuery = async (queryObj, sortRules) => {
       const projection = queryObj.$text ? { score: { $meta: 'textScore' } } : {};
@@ -184,38 +160,6 @@ exports.searchJobs = async (req, res) => {
       let { results, count } = await executeQuery(dbQuery, sortObj);
       jobs = results;
       total = count;
-
-      // 3. Fallback logic: If no exact matches are found after strict filters, 
-      // relax the filters and do a broader $text search to return "Similar Jobs"
-      if (total === 0 && (query || experienceLevel || workMode)) {
-        isFallback = true;
-        let fallbackQuery = { status: 'Active' };
-        
-        // Relax the search: use $text search which ranks by relevance and treats spaces as OR
-        if (query) {
-          const expandedQuery = expandSearchQuery(query);
-          fallbackQuery.$text = { $search: expandedQuery };
-        }
-        
-        // Execute fallback with textScore sorting, intentionally omitting restrictive filters
-        const fallbackSort = fallbackQuery.$text ? { score: { $meta: 'textScore' } } : { postedDate: -1 };
-        const fallbackData = await executeQuery(fallbackQuery, fallbackSort);
-        
-        if (query && fallbackQuery.$text) {
-          console.log('--- FALLBACK FILTER START ---');
-          console.log('fallbackData.results length:', fallbackData.results.length);
-          jobs = fallbackData.results.filter(j => {
-            const score = j.get ? j.get('score') : (j._doc ? j._doc.score : j.score);
-            console.log('Job:', j.title, 'Score:', score);
-            return score >= 14;
-          });
-          console.log('Filtered jobs length:', jobs.length);
-          total = jobs.length;
-        } else {
-          jobs = fallbackData.results;
-          total = fallbackData.count;
-        }
-      }
 
       // 4. Augment jobs with isSaved and trackedStatus for the UI
       if (req.user && jobs.length > 0) {
