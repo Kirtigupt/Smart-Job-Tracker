@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
 import { Search, MapPin, Briefcase, Filter, ChevronRight, DollarSign, Bookmark, BookmarkCheck, ExternalLink, Wand2, FileText, CheckCircle2, XCircle, Clock, Heart, MoreVertical, Building2, X } from 'lucide-react';
@@ -57,10 +57,13 @@ const JobSearch = () => {
   // List State
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const [hasNextPage, setHasNextPage] = useState(true);
   const [isFallback, setIsFallback] = useState(false);
+  
+  const observerTarget = useRef(null);
 
   // Card UI State
   const [openMenuId, setOpenMenuId] = useState(null);
@@ -91,6 +94,29 @@ const JobSearch = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Intersection Observer for Infinite Scroll
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries[0].isIntersecting && hasNextPage && !loading && !loadingMore) {
+          setPage(prev => prev + 1);
+        }
+      },
+      { threshold: 0.1 }
+    );
+    
+    const target = observerTarget.current;
+    if (target) {
+      observer.observe(target);
+    }
+    
+    return () => {
+      if (target) {
+        observer.unobserve(target);
+      }
+    };
+  }, [hasNextPage, loading, loadingMore]);
+
   // Filter Drawer Handlers
   const openFilterDrawer = () => {
     setTempCategory(category);
@@ -114,6 +140,7 @@ const JobSearch = () => {
     setSkills(tempSkills.join(','));
     setIsFilterDrawerOpen(false);
     setPage(1);
+    setJobs([]); // Clear existing jobs when filters change
   };
 
   const clearFilters = () => {
@@ -144,30 +171,50 @@ const JobSearch = () => {
   // Fetch Jobs List
   const fetchJobs = async (searchQuery = query, searchCat = category, pageNum = page, mode = workMode, exp = experienceLevel, type = jobType, internal = isInternalOnly, loc = location, skls = skills) => {
     try {
-      setLoading(true);
+      if (pageNum === 1) {
+        setLoading(true);
+      } else {
+        setLoadingMore(true);
+      }
       setError('');
       setIsFallback(false);
+      
       const res = await api.get('/job-search', {
-        params: { query: searchQuery, category: searchCat, page: pageNum, limit: 15, workMode: mode, experienceLevel: exp, jobType: type, isInternal: internal, location: loc, skills: skls }
+        params: { query: searchQuery, category: searchCat, page: pageNum, limit: 20, workMode: mode, experienceLevel: exp, jobType: type, isInternal: internal, location: loc, skills: skls }
       });
-      setJobs(res.data.data || []);
-      setTotalPages(res.data.pages || 1);
+      
+      const fetchedJobs = res.data.jobs || [];
+      const paginationInfo = res.data.pagination || {};
+      
+      if (pageNum === 1) {
+        setJobs(fetchedJobs);
+      } else {
+        setJobs(prev => {
+          const existingIds = new Set(prev.map(j => j._id || j.externalId));
+          const newUniqueJobs = fetchedJobs.filter(j => !existingIds.has(j._id || j.externalId));
+          return [...prev, ...newUniqueJobs];
+        });
+      }
+      
+      setHasNextPage(paginationInfo.hasNextPage ?? false);
       setIsFallback(res.data.isFallback || false);
       
       // Auto-select first job if none selected and on desktop
-      if (res.data.data && res.data.data.length > 0 && !selectedJobId && window.innerWidth >= 1024) {
-        handleSelectJob(res.data.data[0]._id);
+      if (pageNum === 1 && fetchedJobs.length > 0 && !selectedJobId && window.innerWidth >= 1024) {
+        handleSelectJob(fetchedJobs[0]._id);
       }
     } catch (err) {
-      setError('Failed to fetch jobs. Please try again.');
+      setError(pageNum === 1 ? 'Failed to fetch jobs. Please try again.' : 'Failed to load more jobs.');
       console.error(err);
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   };
 
   // Initial Fetch & Resumes Fetch
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchJobs();
     fetchResumes();
     // eslint-disable-next-line
@@ -203,7 +250,7 @@ const JobSearch = () => {
   // Handle Suggestion Click and escaping Regex in highlight
   const escapeRegex = (text) => text.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
 
-  const fetchResumes = async () => {
+  async function fetchResumes() {
     try {
       const res = await api.get('/resume/history');
       if (res.data.data && res.data.data.length > 0) {
@@ -213,10 +260,10 @@ const JobSearch = () => {
     } catch (err) {
       console.error(err);
     }
-  };
+  }
 
   // Fetch specific job details when clicked
-  const handleSelectJob = async (id) => {
+  async function handleSelectJob(id) {
     setSelectedJobId(id);
     setMatchResult(null);
     setCoverLetter('');
@@ -230,12 +277,13 @@ const JobSearch = () => {
     } finally {
       setLoadingDetails(false);
     }
-  };
+  }
 
   const handleSearch = (e) => {
     if (e) e.preventDefault();
     setShowSuggestions(false);
     setPage(1);
+    setJobs([]);
     fetchJobs(query, category, 1, workMode, experienceLevel, jobType, isInternalOnly);
   };
 
@@ -243,6 +291,7 @@ const JobSearch = () => {
     setQuery(suggestionText);
     setShowSuggestions(false);
     setPage(1);
+    setJobs([]);
     fetchJobs(suggestionText, category, 1, workMode, experienceLevel, jobType, isInternalOnly);
   };
 
@@ -577,13 +626,21 @@ const JobSearch = () => {
                   </div>
                 ))}
                 
-                {totalPages > 1 && (
-                  <div className="flex justify-between items-center pt-4 pb-2">
-                    <Button variant="outline" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="h-8 text-xs bg-[#171717] border-[#262626]">Prev</Button>
-                    <span className="text-xs text-[#a3a3a3]">{page} of {totalPages}</span>
-                    <Button variant="outline" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="h-8 text-xs bg-[#171717] border-[#262626]">Next</Button>
+                {/* Infinite Scroll UI */}
+                {loadingMore && (
+                  <div className="py-4 text-center">
+                    <div className="w-5 h-5 border-2 border-[#525252] border-t-[#a3a3a3] rounded-full animate-spin mx-auto"></div>
                   </div>
                 )}
+                
+                {!hasNextPage && jobs.length > 0 && (
+                  <div className="py-6 text-center text-sm text-[#525252]">
+                    You've reached the end of the results.
+                  </div>
+                )}
+                
+                {/* Intersection Observer Target */}
+                <div ref={observerTarget} className="h-4 w-full"></div>
               </div>
             ) : (
               <div className="text-center py-10">
