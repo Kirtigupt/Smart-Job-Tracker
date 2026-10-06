@@ -60,10 +60,13 @@ exports.searchJobs = async (req, res) => {
       });
     }
 
+    let pageNum = parseInt(page);
+    let limitNum = parseInt(limit);
+    if (isNaN(pageNum) || pageNum < 1) pageNum = 1;
+    if (isNaN(limitNum) || limitNum < 1 || limitNum > 50) limitNum = 20;
+
     let cachedJobs = [];
-    if (parseInt(page) === 1) {
-       cachedJobs = await jobAggregatorService.syncExternalJobs(query, category, limit);
-    }
+    // Do NOT fetch from external API during pagination. Read from MongoDB only.
 
     let dbQuery = { status: 'Active' };
     let sortObj = { postedDate: -1 };
@@ -160,7 +163,7 @@ exports.searchJobs = async (req, res) => {
       }
     }
 
-    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const skip = (pageNum - 1) * limitNum;
     let jobs = [];
     let total = 0;
     let isFallback = false;
@@ -171,7 +174,7 @@ exports.searchJobs = async (req, res) => {
       const results = await JobListing.find(queryObj, projection)
         .sort(sortRules)
         .skip(skip)
-        .limit(parseInt(limit));
+        .limit(limitNum);
         
       const count = await JobListing.countDocuments(queryObj);
       return { results, count };
@@ -239,14 +242,19 @@ exports.searchJobs = async (req, res) => {
       total = cachedJobs.length;
     }
 
+    const totalPages = Math.ceil(total / limitNum) || 1;
     res.status(200).json({
       success: true,
-      count: jobs.length,
-      total,
-      page: parseInt(page),
-      pages: Math.ceil(total / parseInt(limit)) || 1,
       isFallback,
-      data: jobs
+      jobs: jobs,
+      pagination: {
+        page: pageNum,
+        limit: limitNum,
+        totalJobs: total,
+        totalPages: totalPages,
+        hasNextPage: pageNum < totalPages,
+        hasPreviousPage: pageNum > 1
+      }
     });
 
   } catch (error) {
