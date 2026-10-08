@@ -26,6 +26,29 @@ const STATUS_OPTIONS = [
   'Rejected'
 ];
 
+const getRelativeTime = (dateString) => {
+  if (!dateString) return 'Just now';
+  const date = new Date(dateString);
+  if (isNaN(date.getTime())) return 'Just now';
+  
+  const now = new Date();
+  const diffInSeconds = Math.floor((now - date) / 1000);
+  
+  if (diffInSeconds < 60) return 'Just now';
+  const diffInMinutes = Math.floor(diffInSeconds / 60);
+  if (diffInMinutes < 60) return `${diffInMinutes}m ago`;
+  const diffInHours = Math.floor(diffInMinutes / 60);
+  if (diffInHours < 24) return `${diffInHours}h ago`;
+  const diffInDays = Math.floor(diffInHours / 24);
+  if (diffInDays < 7) return `${diffInDays}d ago`;
+  const diffInWeeks = Math.floor(diffInDays / 7);
+  if (diffInWeeks < 4) return `${diffInWeeks}w ago`;
+  const diffInMonths = Math.floor(diffInDays / 30);
+  if (diffInMonths < 12) return `${diffInMonths}mo ago`;
+  const diffInYears = Math.floor(diffInDays / 365);
+  return `${diffInYears}y ago`;
+};
+
 const JobSearch = () => {
   // Search & Filter State
   const [query, setQuery] = useState('');
@@ -612,14 +635,16 @@ const JobSearch = () => {
                         <div className="text-xs text-[#525252] mt-1 flex items-center gap-1.5 flex-wrap">
                           <span className="flex items-center gap-1"><MapPin size={10} /> {job.location}</span>
                           {job.workMode && <span className="flex items-center gap-1"> • <Briefcase size={10} /> {job.workMode}</span>}
+                          {job.jobType && <span className="flex items-center gap-1 text-[#a3a3a3]"> • {job.jobType}</span>}
+                          {job.salaryRange && <span className="flex items-center gap-1 text-emerald-400/80"> • <DollarSign size={10} /> {job.salaryRange}</span>}
                         </div>
                         <div className="flex flex-wrap gap-1.5 mt-2">
                           {job.isInternal ? (
                             <span className="px-2 py-0.5 bg-blue-500/10 text-blue-400 rounded text-[10px] font-bold border border-blue-500/20">Easy Apply</span>
                           ) : (
-                            <span className="px-2 py-0.5 bg-slate-500/10 text-slate-400 rounded text-[10px] border border-slate-500/20">External</span>
+                            <span className="px-2 py-0.5 bg-slate-500/10 text-slate-300 rounded text-[10px] border border-slate-500/20">Via {job.sourceApi || 'External'}</span>
                           )}
-                          <span className="px-2 py-0.5 bg-[#262626] text-[#a3a3a3] rounded text-[10px]">{new Date(job.postedDate).toLocaleDateString()}</span>
+                          <span className="px-2 py-0.5 bg-[#262626] text-[#a3a3a3] rounded text-[10px]">{getRelativeTime(job.postedDate)}</span>
                         </div>
                       </div>
                     </div>
@@ -680,7 +705,7 @@ const JobSearch = () => {
                         <span className="flex items-center gap-1.5"><MapPin size={14} /> {selectedJob.location}</span>
                         {selectedJob.workMode && <span className="flex items-center gap-1.5"><Briefcase size={14} /> {selectedJob.workMode}</span>}
                         {selectedJob.salaryRange && <span className="flex items-center gap-1.5"><DollarSign size={14} /> {selectedJob.salaryRange}</span>}
-                        <span className="flex items-center gap-1.5"><Clock size={14} /> {new Date(selectedJob.postedDate).toLocaleDateString()}</span>
+                        <span className="flex items-center gap-1.5"><Clock size={14} /> {getRelativeTime(selectedJob.postedDate)}</span>
                       </div>
                     </div>
                   </div>
@@ -699,7 +724,7 @@ const JobSearch = () => {
                     ) : selectedJob.sourceUrl ? (
                       <a href={selectedJob.sourceUrl} target="_blank" rel="noopener noreferrer" className="w-full sm:w-auto">
                         <Button onClick={trackApplication} variant="primary" className="h-10 px-6 bg-blue-600 hover:bg-blue-700 font-medium w-full">
-                          Apply <ExternalLink size={14} className="ml-2" />
+                          Apply on {selectedJob.sourceApi || 'External'} <ExternalLink size={14} className="ml-2" />
                         </Button>
                       </a>
                     ) : (
