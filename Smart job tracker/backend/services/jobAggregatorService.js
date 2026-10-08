@@ -1,6 +1,6 @@
 const axios = require('axios');
 const JobListing = require('../models/JobListing');
-const { normalizeRemotiveJob, normalizeArbeitnowJob } = require('../utils/jobNormalizer');
+const { normalizeRemotiveJob, normalizeArbeitnowJob, normalizeJobvettaJob } = require('../utils/jobNormalizer');
 
 /**
  * Service to aggregate jobs from multiple free public APIs
@@ -58,6 +58,48 @@ const providers = [
           jobs.push(normalizeArbeitnowJob(job));
         });
       }
+      return jobs;
+    }
+  },
+  {
+    name: 'Jobvetta',
+    fetch: async () => {
+      const jobs = [];
+      const apiKey = process.env.JOBVETTA_API_KEY;
+      
+      if (!apiKey) {
+        console.warn('Jobvetta API Key not found. Skipping Jobvetta sync.');
+        return jobs; // Return empty silently if no key configured yet
+      }
+
+      // 5 diverse tech searches mapped from requirements
+      const queries = [
+        'React',
+        'Backend',
+        'Full Stack',
+        'Data',
+        'DevOps'
+      ];
+
+      for (const q of queries) {
+        try {
+          const res = await axios.get(`https://api.jobvetta.com/v1/jobs`, {
+            params: { query: q, limit: 10 },
+            headers: { 'Authorization': `Bearer ${apiKey}` },
+            timeout: 8000 // Prevents sync script from hanging
+          });
+
+          if (res.data && Array.isArray(res.data.jobs)) {
+            res.data.jobs.forEach(job => {
+              jobs.push(normalizeJobvettaJob(job));
+            });
+          }
+        } catch (err) {
+          console.error(`Jobvetta query '${q}' failed:`, err.message);
+          // Continue to next query rather than failing the entire provider
+        }
+      }
+      
       return jobs;
     }
   }

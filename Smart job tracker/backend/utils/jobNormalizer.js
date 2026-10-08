@@ -116,3 +116,56 @@ exports.normalizeArbeitnowJob = (job) => {
     lastSeenAt: new Date()
   };
 };
+
+exports.normalizeJobvettaJob = (job) => {
+  const { salaryMin, salaryMax, currency } = parseSalaryString(job.salary || job.salary_range || '');
+  
+  // Clean location (don't blindly append India, just use what they give)
+  let location = job.location || 'India';
+  // Normalize obvious abbreviations safely if needed, but prefer preserving
+  if (location.toUpperCase() === 'IN' || location.toUpperCase() === 'IND') {
+    location = 'India';
+  }
+
+  let workMode = '';
+  if (job.work_model) {
+    const wm = job.work_model.toLowerCase();
+    if (wm.includes('remote')) workMode = 'Remote';
+    else if (wm.includes('hybrid')) workMode = 'Hybrid';
+    else if (wm.includes('onsite') || wm.includes('on-site')) workMode = 'Onsite';
+  }
+
+  let experienceLevel = '';
+  if (job.experience_level) {
+    const exp = job.experience_level.toLowerCase();
+    if (exp.includes('intern')) experienceLevel = 'Internship';
+    else if (exp.includes('entry') || exp.includes('junior')) experienceLevel = 'Entry Level';
+    else if (exp.includes('mid')) experienceLevel = 'Mid Level';
+    else if (exp.includes('senior') || exp.includes('lead')) experienceLevel = 'Senior';
+  }
+
+  return {
+    externalId: `jobvetta_${job.job_id || job.id}`,
+    title: job.title || 'Untitled',
+    companyName: job.company || job.company_name || 'Unknown Company',
+    companyLogo: job.company_logo || '',
+    location: location,
+    workMode: workMode,
+    salaryRange: job.salary || job.salary_range || '',
+    salaryMin,
+    salaryMax,
+    currency,
+    description: job.description || '',
+    requirements: Array.isArray(job.requirements) ? job.requirements : [],
+    sourceUrl: job.url || job.apply_url || '',
+    postedDate: job.created_at || job.posted_at ? new Date(job.created_at || job.posted_at) : new Date(),
+    sourceApi: 'Jobvetta',
+    tags: Array.isArray(job.skills_required) ? job.skills_required : (job.tags || []),
+    isInternal: false,
+    experienceLevel: experienceLevel,
+    jobCategory: job.category || '',
+    jobType: parseJobType(job.employment_type || job.job_type),
+    status: 'ACTIVE',
+    lastSeenAt: new Date()
+  };
+};

@@ -32,3 +32,4 @@ jobs:
         env:
           MONGO_URI: ${{ secrets.MONGO_URI }}
           JOB_EXPIRATION_HOURS: 72
+          JOBVETTA_API_KEY: ${{ secrets.JOBVETTA_API_KEY }}
