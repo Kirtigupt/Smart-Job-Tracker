@@ -13,13 +13,23 @@ import TemplateAmazon from '../components/ResumeTemplates/TemplateAmazon';
 import TemplateFresher from '../components/ResumeTemplates/TemplateFresher';
 import TemplateStartup from '../components/ResumeTemplates/TemplateStartup';
 import TemplateAcademic from '../components/ResumeTemplates/TemplateAcademic';
+import TemplateOverleaf from '../components/ResumeTemplates/TemplateOverleaf';
+import TemplateClassicCorporate from '../components/ResumeTemplates/TemplateClassicCorporate';
+import TemplateTwoColumn from '../components/ResumeTemplates/TemplateTwoColumn';
+import TemplateExecutive from '../components/ResumeTemplates/TemplateExecutive';
+import TemplateSidebar from '../components/ResumeTemplates/TemplateSidebar';
 
 const TEMPLATES = [
-  { id: 'elite', name: 'Product-Based Elite', target: 'Google, Meta, Microsoft', desc: 'Minimalist single-column design highlighting impact.', color: 'border-blue-500' },
-  { id: 'amazon', name: 'Amazon Leadership', target: 'Amazon, Netflix', desc: 'Emphasizes ownership and quantifiable business metrics.', color: 'border-orange-500' },
-  { id: 'startup', name: 'Startup Engineer', target: 'Fast-paced Startups', desc: 'Modern design highlighting GitHub and tech stacks.', color: 'border-purple-500' },
-  { id: 'fresher', name: 'Service-Based Fresher', target: 'TCS, Infosys, Wipro', desc: 'Clean tabular layout focusing on education and certs.', color: 'border-emerald-500' },
-  { id: 'academic', name: 'Academic Classic', target: 'Traditional Tech / Academia', desc: 'LaTeX style format with strict sectioning.', color: 'border-slate-400' }
+  { id: 'elite', name: 'Modern Professional', target: 'Tech, Finance, Startups', desc: 'Minimalist single-column design highlighting impact.', color: 'border-blue-500' },
+  { id: 'amazon', name: 'Minimal ATS', target: 'Amazon, Netflix, Corporate', desc: 'Emphasizes ownership and quantifiable business metrics.', color: 'border-orange-500' },
+  { id: 'classic', name: 'Classic Corporate', target: 'Finance, Banking, Consulting', desc: 'Traditional structured resume with strong typography.', color: 'border-gray-500' },
+  { id: 'startup', name: 'Tech Developer', target: 'Fast-paced Startups, Agencies', desc: 'Modern design highlighting GitHub and tech stacks.', color: 'border-purple-500' },
+  { id: 'overleaf', name: 'LaTeX / Overleaf Classic', target: 'Academia, Research, Tech', desc: 'Clean academic LaTeX style with compact spacing.', color: 'border-white' },
+  { id: 'twocolumn', name: 'Two-Column Professional', target: 'Creative, Marketing, Design', desc: 'Bold sidebar design for quick skill scanning.', color: 'border-indigo-500' },
+  { id: 'executive', name: 'Executive', target: 'C-Level, VP, Directors', desc: 'Bold and confident centered design.', color: 'border-zinc-800' },
+  { id: 'academic', name: 'Academic', target: 'Traditional Tech / Academia', desc: 'Classic format with strict sectioning.', color: 'border-slate-400' },
+  { id: 'fresher', name: 'Fresh Graduate', target: 'Entry Level, Junior Roles', desc: 'Clean layout focusing on education and certs.', color: 'border-emerald-500' },
+  { id: 'sidebar', name: 'Modern Sidebar', target: 'Tech, Design, Modern Corp', desc: 'Dark sleek sidebar with high contrast.', color: 'border-gray-900' }
 ];
 
 const DEFAULT_DUMMY_DATA = {
@@ -389,6 +399,11 @@ const ResumeBuilder = () => {
                       {selectedTemplate === 'fresher' && <TemplateFresher ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
                       {selectedTemplate === 'startup' && <TemplateStartup ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
                       {selectedTemplate === 'academic' && <TemplateAcademic ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
+                      {selectedTemplate === 'overleaf' && <TemplateOverleaf ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
+                      {selectedTemplate === 'classic' && <TemplateClassicCorporate ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
+                      {selectedTemplate === 'twocolumn' && <TemplateTwoColumn ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
+                      {selectedTemplate === 'executive' && <TemplateExecutive ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
+                      {selectedTemplate === 'sidebar' && <TemplateSidebar ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
                     </>
                   );
                 })()}
