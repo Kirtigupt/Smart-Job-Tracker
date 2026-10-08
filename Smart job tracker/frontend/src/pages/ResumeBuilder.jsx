@@ -18,6 +18,10 @@ import TemplateClassicCorporate from '../components/ResumeTemplates/TemplateClas
 import TemplateTwoColumn from '../components/ResumeTemplates/TemplateTwoColumn';
 import TemplateExecutive from '../components/ResumeTemplates/TemplateExecutive';
 import TemplateSidebar from '../components/ResumeTemplates/TemplateSidebar';
+import TemplateCompact from '../components/ResumeTemplates/TemplateCompact';
+import TemplateElegant from '../components/ResumeTemplates/TemplateElegant';
+import TemplateBold from '../components/ResumeTemplates/TemplateBold';
+import TemplateInternational from '../components/ResumeTemplates/TemplateInternational';
 
 const TEMPLATES = [
   { id: 'elite', name: 'Modern Professional', target: 'Tech, Finance, Startups', desc: 'Minimalist single-column design highlighting impact.', color: 'border-blue-500' },
@@ -29,7 +33,11 @@ const TEMPLATES = [
   { id: 'executive', name: 'Executive', target: 'C-Level, VP, Directors', desc: 'Bold and confident centered design.', color: 'border-zinc-800' },
   { id: 'academic', name: 'Academic', target: 'Traditional Tech / Academia', desc: 'Classic format with strict sectioning.', color: 'border-slate-400' },
   { id: 'fresher', name: 'Fresh Graduate', target: 'Entry Level, Junior Roles', desc: 'Clean layout focusing on education and certs.', color: 'border-emerald-500' },
-  { id: 'sidebar', name: 'Modern Sidebar', target: 'Tech, Design, Modern Corp', desc: 'Dark sleek sidebar with high contrast.', color: 'border-gray-900' }
+  { id: 'sidebar', name: 'Modern Sidebar', target: 'Tech, Design, Modern Corp', desc: 'Dark sleek sidebar with high contrast.', color: 'border-gray-900' },
+  { id: 'compact', name: 'Compact Professional', target: 'Experienced, 1-Page Focus', desc: 'Highly space-efficient for fitting strong content.', color: 'border-teal-500' },
+  { id: 'elegant', name: 'Elegant Serif', target: 'Law, Editorial, Academic', desc: 'Sophisticated typography and minimal aesthetic.', color: 'border-rose-500' },
+  { id: 'bold', name: 'Bold Modern', target: 'Creative Tech, Startups', desc: 'Strong typography and distinct section headers.', color: 'border-yellow-500' },
+  { id: 'international', name: 'International CV', target: 'Global, European Roles', desc: 'Balanced spacing with an international layout.', color: 'border-sky-500' }
 ];
 
 const DEFAULT_DUMMY_DATA = {
@@ -404,6 +412,10 @@ const ResumeBuilder = () => {
                       {selectedTemplate === 'twocolumn' && <TemplateTwoColumn ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
                       {selectedTemplate === 'executive' && <TemplateExecutive ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
                       {selectedTemplate === 'sidebar' && <TemplateSidebar ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
+                      {selectedTemplate === 'compact' && <TemplateCompact ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
+                      {selectedTemplate === 'elegant' && <TemplateElegant ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
+                      {selectedTemplate === 'bold' && <TemplateBold ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
+                      {selectedTemplate === 'international' && <TemplateInternational ref={printRef} data={fullData} settings={resumeData.settings || {}} />}
                     </>
                   );
                 })()}
