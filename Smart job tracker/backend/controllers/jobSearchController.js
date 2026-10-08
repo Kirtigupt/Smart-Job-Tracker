@@ -70,11 +70,9 @@ exports.searchJobs = async (req, res) => {
 
     let dbQuery = { status: { $in: ['Active', 'ACTIVE'] } };
     
-    // IMPORTANT LIVE-JOB RULE: Normal search must NOT return curated/internal jobs
+    // 3. Easy Apply rule: only filter if user explicitly selected it
     if (isInternal === 'true') {
       dbQuery.isInternal = true;
-    } else {
-      dbQuery.isInternal = false;
     }
 
     let sortObj = { postedDate: -1 };
