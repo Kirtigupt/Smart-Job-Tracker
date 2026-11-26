@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import api from "../services/api";
 import {
   Card,
@@ -20,7 +20,14 @@ import {
   Target,
   Building,
   Search,
-  Check
+  Check,
+  Upload,
+  X,
+  ArrowRight,
+  TrendingUp,
+  Clock,
+  FileText,
+  BookOpen
 } from "lucide-react";
 
 export const COMPANY_CATALOG = [
@@ -93,14 +100,24 @@ const InterviewPrep = () => {
   const [isSelectorOpen, setIsSelectorOpen] = useState(false);
   const [searchCompany, setSearchCompany] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
+  const [jobDescription, setJobDescription] = useState("");
+  const [interviewMode, setInterviewMode] = useState(null);
+  const [interviewHistory, setInterviewHistory] = useState([]);
 
   const [resumes, setResumes] = useState([]);
   const [selectedResumeId, setSelectedResumeId] = useState("");
+  const [uploadingResume, setUploadingResume] = useState(false);
   const [autoStarting, setAutoStarting] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => {
+    if (location.state && location.state.jobDescription) {
+      setJobDescription(location.state.jobDescription);
+      if (location.state.targetCompany) setTargetCompany(location.state.targetCompany);
+      if (location.state.targetRole) setRole(location.state.targetRole);
+    }
+    
     // Check if we navigated from the Resume Builder with state
     if (location.state && location.state.resumeId) {
       if (location.state.targetRole) setRole(location.state.targetRole);
@@ -120,6 +137,8 @@ const InterviewPrep = () => {
             interviewStyle: location.state.interviewStyle || "General Interview",
             targetCompany: location.state.targetCompany || "",
             resumeId: location.state.resumeId,
+            jobDescription: location.state.jobDescription || "",
+            interviewMode: location.state.interviewMode || "Technical",
           });
           navigate("/interview-session", {
             state: {
@@ -128,6 +147,8 @@ const InterviewPrep = () => {
               targetCompany: location.state.targetCompany || "",
               role: location.state.targetRole || "General Role",
               interviewStyle: location.state.interviewStyle || "General Interview",
+              jobDescription: location.state.jobDescription || "",
+              interviewMode: location.state.interviewMode || "Technical",
             },
           });
         } catch (err) {
@@ -160,14 +181,48 @@ const InterviewPrep = () => {
       }
     };
 
+    const fetchInterviewHistory = async () => {
+      try {
+        const response = await api.get("/interview/history");
+        setInterviewHistory(response.data.data || []);
+      } catch (err) {
+        console.error("Failed to load interview history:", err);
+      }
+    };
+
     fetchResumes();
     fetchCompanyStats();
+    fetchInterviewHistory();
   }, [location.state, navigate]);
+
+  const handleResumeUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    
+    const formData = new FormData();
+    formData.append('resume', file);
+    
+    setUploadingResume(true);
+    try {
+      const response = await api.post('/resume/analyze', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      if (response.data && response.data.resume) {
+        setResumes(prev => [response.data.resume, ...prev]);
+        setSelectedResumeId(response.data.resume._id);
+        setError(""); // Clear any errors
+      }
+    } catch (err) {
+      console.error(err);
+      setError(err.response?.data?.message || 'Failed to upload and parse resume.');
+    } finally {
+      setUploadingResume(false);
+    }
+  };
 
   const handleGenerate = async (e) => {
     if (e) e.preventDefault();
-    e.preventDefault();
-    if (!role) {
+    if (interviewMode !== 'HR' && !role) {
       setError("Please enter a job role.");
       return;
     }
@@ -184,6 +239,8 @@ const InterviewPrep = () => {
         interviewStyle: targetCompany ? null : interviewStyle,
         targetCompany,
         resumeId: selectedResumeId,
+        jobDescription,
+        interviewMode,
       });
       setData(response.data.data);
       navigate("/interview-session", {
@@ -192,7 +249,9 @@ const InterviewPrep = () => {
           isPreparationMode: response.data.isPreparationMode,
           targetCompany,
           role, 
-          interviewStyle: targetCompany ? null : interviewStyle
+          interviewStyle: targetCompany ? null : interviewStyle,
+          jobDescription,
+          interviewMode
         },
       });
     } catch (err) {
@@ -232,9 +291,223 @@ const InterviewPrep = () => {
     );
   }
 
+  if (!interviewMode) {
+    const stats = interviewHistory && interviewHistory.length > 0 ? {
+      total: interviewHistory.length,
+      avgScore: Math.round(interviewHistory.reduce((acc, curr) => acc + (curr.overallScore || 0), 0) / interviewHistory.length),
+      recent: interviewHistory[0]
+    } : null;
+
+    return (
+      <div className="w-full pb-12 pt-4">
+        <main className="max-w-6xl mx-auto space-y-8">
+          
+          {/* Hero Section */}
+          <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0f101f] via-[#15122e] to-[#0a0f1d] border border-blue-900/30 p-8 md:p-12 shadow-2xl">
+            <div className="absolute top-0 right-0 w-full h-full opacity-30 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 70% 30%, rgba(59, 130, 246, 0.4) 0%, transparent 40%), radial-gradient(circle at 90% 80%, rgba(168, 85, 247, 0.3) 0%, transparent 40%)' }}></div>
+            <div className="relative z-10">
+              <Badge className="bg-blue-500/10 text-blue-400 border-blue-500/20 mb-4 px-3 py-1">AI Mock Interview Studio</Badge>
+              <h1 className="text-4xl md:text-5xl font-extrabold text-[#fafafa] m-0 tracking-tight mb-4">
+                Practice smarter. Build confidence. <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">Get interview-ready.</span>
+              </h1>
+              <p className="text-lg text-[#a3a3a3] max-w-2xl mt-4">
+                Experience highly realistic AI-driven mock interviews. Practice both HR behavioral questions and deep technical rounds tailored to your role, experience, and target company.
+              </p>
+            </div>
+          </section>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2 space-y-6">
+              
+              {/* Interview Modes */}
+              <section>
+                <h2 className="text-xl font-bold text-[#fafafa] mb-4 flex items-center gap-2">
+                  <PlayCircle className="text-blue-500" size={20} /> Select Interview Mode
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  
+                  {/* HR Mode */}
+                  <div className="bg-[#111116] border border-[#26262f] rounded-2xl p-6 flex flex-col justify-between hover:border-blue-500/50 transition-all group">
+                    <div>
+                      <div className="w-12 h-12 rounded-xl bg-blue-500/10 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                        <Target className="w-6 h-6 text-blue-500" />
+                      </div>
+                      <h3 className="text-xl font-bold text-white mb-2">HR Interview</h3>
+                      <ul className="space-y-2 mb-6">
+                        <li className="flex items-start gap-2 text-sm text-[#a3a3a3]">
+                          <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /> Behavioral and situational questions.
+                        </li>
+                        <li className="flex items-start gap-2 text-sm text-[#a3a3a3]">
+                          <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /> Communication and teamwork scenarios.
+                        </li>
+                        <li className="flex items-start gap-2 text-sm text-[#a3a3a3]">
+                          <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /> Progressive interview flow.
+                        </li>
+                      </ul>
+                    </div>
+                    <button 
+                      onClick={() => setInterviewMode("HR")}
+                      className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-medium text-sm transition-colors shadow-lg"
+                    >
+                      Start HR Practice →
+                    </button>
+                  </div>
+
+                  {/* Technical Mode */}
+                  <div className="bg-[#111116] border border-[#26262f] rounded-2xl p-6 flex flex-col justify-between hover:border-emerald-500/50 transition-all group">
+                    <div>
+                      <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                        <Copy className="w-6 h-6 text-emerald-500" />
+                      </div>
+                      <h3 className="text-xl font-bold text-white mb-2">Technical Interview</h3>
+                      <ul className="space-y-2 mb-6">
+                        <li className="flex items-start gap-2 text-sm text-[#a3a3a3]">
+                          <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /> Role-specific technical questions.
+                        </li>
+                        <li className="flex items-start gap-2 text-sm text-[#a3a3a3]">
+                          <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /> Programming fundamentals and DSA.
+                        </li>
+                        <li className="flex items-start gap-2 text-sm text-[#a3a3a3]">
+                          <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /> Job-description-based personalization.
+                        </li>
+                      </ul>
+                    </div>
+                    <button 
+                      onClick={() => setInterviewMode("Technical")}
+                      className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium text-sm transition-colors shadow-lg"
+                    >
+                      Start Technical Practice →
+                    </button>
+                  </div>
+
+                </div>
+              </section>
+
+              {/* Recent Sessions */}
+              <section>
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-xl font-bold text-[#fafafa] flex items-center gap-2">
+                    <Clock className="text-purple-500" size={20} /> Recent Sessions
+                  </h2>
+                </div>
+                {interviewHistory && interviewHistory.length > 0 ? (
+                  <div className="space-y-3">
+                    {interviewHistory.slice(0, 3).map((session, idx) => (
+                      <div key={session._id || idx} className="bg-[#111116] border border-[#26262f] rounded-xl p-4 flex items-center justify-between group hover:border-[#3f3f46] transition-colors">
+                        <div className="flex items-center gap-4">
+                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${session.interviewMode === 'HR' ? 'bg-blue-500/10 text-blue-400' : 'bg-emerald-500/10 text-emerald-400'}`}>
+                            {session.interviewMode === 'HR' ? <Target size={20} /> : <Copy size={20} />}
+                          </div>
+                          <div>
+                            <h4 className="text-[#fafafa] font-bold text-sm">
+                              {session.role || 'General Role'} <span className="text-zinc-500 font-normal">at {session.targetCompany || 'Any Company'}</span>
+                            </h4>
+                            <div className="flex items-center gap-3 mt-1">
+                              <span className="text-[10px] text-zinc-400">{new Date(session.date).toLocaleDateString()}</span>
+                              <span className="text-[10px] text-zinc-400">• {session.interviewMode || 'Technical'} Mode</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <div className="text-right hidden sm:block">
+                            <div className="text-lg font-black text-white">{session.overallScore || 0}<span className="text-xs text-zinc-500">/100</span></div>
+                          </div>
+                          <Link to={`/interview-feedback?id=${session._id}`} className="p-2 bg-[#1e1e2d] hover:bg-[#2d2d44] rounded-md text-zinc-300 transition-colors">
+                            <ArrowRight size={16} />
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="bg-[#111116] border border-[#26262f] rounded-2xl p-8 flex flex-col items-center justify-center text-center">
+                    <BookOpen size={32} className="text-[#3f3f46] mb-3" />
+                    <p className="text-zinc-300 font-medium mb-1">No interview history</p>
+                    <p className="text-xs text-zinc-500 max-w-sm">Completed mock interviews and detailed evaluation feedback will appear here.</p>
+                  </div>
+                )}
+              </section>
+
+            </div>
+
+            {/* Sidebar Column */}
+            <div className="space-y-6">
+              
+              {/* Progress Overview */}
+              <section>
+                <h2 className="text-xl font-bold text-[#fafafa] mb-4 flex items-center gap-2">
+                  <TrendingUp className="text-amber-500" size={20} /> Performance
+                </h2>
+                <div className="bg-[#111116] border border-[#26262f] rounded-2xl p-6">
+                  {stats ? (
+                    <div className="space-y-6">
+                      <div className="text-center">
+                        <div className="inline-flex items-center justify-center w-24 h-24 rounded-full border-4 border-amber-500/20 mb-3 relative">
+                           <div className="absolute inset-0 border-4 border-amber-500 rounded-full" style={{ clipPath: `inset(${100 - stats.avgScore}% 0 0 0)` }}></div>
+                           <span className="text-3xl font-black text-white">{stats.avgScore}</span>
+                        </div>
+                        <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Avg Score</p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-4 pt-4 border-t border-[#26262f]">
+                        <div className="text-center">
+                          <p className="text-2xl font-bold text-white">{stats.total}</p>
+                          <p className="text-[10px] text-zinc-500 uppercase">Interviews</p>
+                        </div>
+                        <div className="text-center">
+                          <p className="text-2xl font-bold text-white">{stats.recent.overallScore || 0}</p>
+                          <p className="text-[10px] text-zinc-500 uppercase">Latest Score</p>
+                        </div>
+                      </div>
+                      {stats.recent.weaknesses && stats.recent.weaknesses.length > 0 && (
+                        <div className="pt-4 border-t border-[#26262f]">
+                           <p className="text-[10px] text-zinc-500 uppercase mb-2">Area to Improve</p>
+                           <p className="text-xs text-zinc-300">{stats.recent.weaknesses[0]}</p>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-center py-6">
+                      <TrendingUp size={24} className="mx-auto text-[#3f3f46] mb-2" />
+                      <p className="text-sm text-zinc-400">Take your first mock interview to establish a baseline score.</p>
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* Resume Context Upsell */}
+              <section>
+                <div className="bg-gradient-to-b from-[#161226] to-[#0f0e16] border border-[#2d234a] rounded-2xl p-6 relative overflow-hidden group">
+                  <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-purple-500 to-blue-500"></div>
+                  <div className="w-12 h-12 rounded-xl bg-purple-500/10 flex items-center justify-center mb-4 text-purple-400">
+                    <FileText size={24} />
+                  </div>
+                  <h3 className="text-lg font-bold text-white mb-2">Resume-Based Practice</h3>
+                  <p className="text-xs text-zinc-400 mb-6 leading-relaxed">
+                    Upload your resume during setup. Our AI will analyze your experience and ask highly personalized questions, just like a real recruiter.
+                  </p>
+                  <button onClick={() => setInterviewMode("Technical")} className="w-full py-2.5 bg-white/5 hover:bg-white/10 text-white rounded-lg font-medium text-sm transition-colors border border-white/10">
+                    Try it out →
+                  </button>
+                </div>
+              </section>
+
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full pb-12 pt-6">
-      <main className="max-w-5xl mx-auto space-y-8">
+      <main className="max-w-5xl mx-auto space-y-8 relative">
+        <Button 
+          variant="outline" 
+          onClick={() => setInterviewMode(null)} 
+          className="absolute left-0 top-0 text-[#a3a3a3] hover:text-white"
+        >
+          ← Back
+        </Button>
         <header className="text-center space-y-4">
           <Badge
             variant={selectedResumeId ? "secondary" : "primary"}
@@ -250,12 +523,15 @@ const InterviewPrep = () => {
               : "Mode 2: Practice Interview"}
           </Badge>
           <h1 className="text-4xl md:text-5xl font-extrabold text-[#fafafa] m-0 tracking-tight">
-            AIHireX Mock Interview
+            {interviewMode === 'HR' ? 'AIHireX HR Interview' : 'AIHireX Technical Interview'}
           </h1>
           <p className="text-lg text-[#a3a3a3] max-w-2xl mx-auto mt-4">
-            {selectedResumeId
-              ? "We will analyze your resume to generate deeply personalized behavioral, technical, and company-specific questions."
-              : "Generate highly relevant, AI-powered interview questions tailored to your exact domain and experience level."}
+            {interviewMode === 'HR' 
+              ? "Practice behavioral, situational, communication, and motivation questions tailored to your role and experience."
+              : (selectedResumeId
+                ? "We will analyze your resume to generate deeply personalized technical and company-specific questions."
+                : "Generate highly relevant, AI-powered interview questions tailored to your exact domain and experience level.")
+            }
           </p>
         </header>
 
@@ -264,17 +540,17 @@ const InterviewPrep = () => {
             onSubmit={handleGenerate}
             className="grid grid-cols-1 md:grid-cols-4 gap-6"
           >
-            <div className="flex flex-col space-y-2 md:col-span-1">
+            <div className={`flex flex-col space-y-2 ${interviewMode === 'HR' ? 'md:col-span-2' : 'md:col-span-1'}`}>
               <label
                 htmlFor="role"
                 className="text-xs font-semibold text-[#a3a3a3] uppercase tracking-wider"
               >
-                {selectedResumeId ? "Target Role" : "Domain / Job Role"}
+                {selectedResumeId ? "Target Role" : "Domain / Job Role"} {interviewMode === 'HR' && <span className="text-[#a3a3a3]/50 lowercase normal-case ml-1">(Optional)</span>}
               </label>
               <Input
                 id="role"
                 type="text"
-                placeholder="e.g. Frontend"
+                placeholder={interviewMode === 'HR' ? "e.g., Software Engineer, Sales Executive, Marketing Intern" : "e.g. Frontend Engineer"}
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
               />
@@ -299,21 +575,23 @@ const InterviewPrep = () => {
               </select>
             </div>
 
-            <div className="flex flex-col space-y-2 md:col-span-1">
-              <label
-                htmlFor="techStack"
-                className="text-xs font-semibold text-[#a3a3a3] uppercase tracking-wider"
-              >
-                Tech Stack
-              </label>
-              <Input
-                id="techStack"
-                type="text"
-                placeholder="e.g. React"
-                value={techStack}
-                onChange={(e) => setTechStack(e.target.value)}
-              />
-            </div>
+            {interviewMode === 'Technical' && (
+              <div className="flex flex-col space-y-2 md:col-span-1">
+                <label
+                  htmlFor="techStack"
+                  className="text-xs font-semibold text-[#a3a3a3] uppercase tracking-wider"
+                >
+                  Tech Stack
+                </label>
+                <Input
+                  id="techStack"
+                  type="text"
+                  placeholder="e.g. React"
+                  value={techStack}
+                  onChange={(e) => setTechStack(e.target.value)}
+                />
+              </div>
+            )}
 
             <div className="flex flex-col space-y-2 md:col-span-1">
               <label
@@ -330,6 +608,23 @@ const InterviewPrep = () => {
                 value={numQuestions}
                 onChange={(e) => setNumQuestions(e.target.value)}
               />
+            </div>
+
+            <div className="flex flex-col space-y-2 md:col-span-4">
+              <label
+                htmlFor="jobDescription"
+                className="text-xs font-semibold text-[#a3a3a3] uppercase tracking-wider"
+              >
+                Paste Job Description (Optional)
+              </label>
+              <textarea
+                id="jobDescription"
+                rows="4"
+                placeholder="Paste the job description here to generate highly targeted questions..."
+                value={jobDescription}
+                onChange={(e) => setJobDescription(e.target.value)}
+                className="w-full rounded-lg border border-[#262626] bg-[#0a0a0a] px-4 py-3 text-sm text-[#fafafa] focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+              ></textarea>
             </div>
 
             <div className="flex flex-col space-y-2 md:col-span-2 relative">
@@ -442,26 +737,47 @@ const InterviewPrep = () => {
             </div>
 
             <div className="flex flex-col space-y-2 md:col-span-2">
-              <label
-                htmlFor="selectedResumeId"
-                className="text-xs font-semibold text-[#a3a3a3] uppercase tracking-wider"
-              >
-                Link Resume Context
-              </label>
-              <select
-                id="selectedResumeId"
-                value={selectedResumeId}
-                onChange={(e) => setSelectedResumeId(e.target.value)}
-                className="w-full rounded-lg border border-[#262626] bg-[#0a0a0a] px-4 py-3 text-sm text-[#fafafa] focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none"
-              >
-                <option value="">None (Generic Questions)</option>
-                {resumes.map((r) => (
-                  <option key={r._id} value={r._id}>
-                    {r.isBuilt ? "Built: " : "Uploaded: "} {r.fileName} - Score:{" "}
-                    {r.score}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="selectedResumeId"
+                  className="text-xs font-semibold text-[#a3a3a3] uppercase tracking-wider"
+                >
+                  Resume Context (Optional)
+                </label>
+                <label className={`text-xs text-blue-400 hover:text-blue-300 cursor-pointer flex items-center gap-1 ${uploadingResume ? 'opacity-50 pointer-events-none' : ''}`}>
+                  <Upload size={14} />
+                  <span>Upload New</span>
+                  <input 
+                    type="file" 
+                    accept=".pdf,.docx" 
+                    className="hidden" 
+                    onChange={handleResumeUpload} 
+                    disabled={uploadingResume}
+                  />
+                </label>
+              </div>
+              <div className="relative">
+                <select
+                  id="selectedResumeId"
+                  value={selectedResumeId}
+                  onChange={(e) => setSelectedResumeId(e.target.value)}
+                  disabled={uploadingResume}
+                  className={`w-full rounded-lg border border-[#262626] bg-[#0a0a0a] px-4 py-3 text-sm text-[#fafafa] focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none ${uploadingResume ? 'opacity-50' : ''}`}
+                >
+                  <option value="">None (Generic Questions)</option>
+                  {resumes.map((r) => (
+                    <option key={r._id} value={r._id}>
+                      {r.isBuilt ? "Built: " : "Uploaded: "} {r.fileName || 'Untitled'} - Score:{" "}
+                      {r.score}
+                    </option>
+                  ))}
+                </select>
+                {uploadingResume && (
+                  <div className="absolute inset-y-0 right-10 flex items-center">
+                    <div className="w-4 h-4 border-2 border-blue-500/30 rounded-full animate-spin border-t-blue-500"></div>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="md:col-span-4 flex flex-col sm:flex-row items-center justify-between mt-4">

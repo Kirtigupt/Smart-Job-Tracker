@@ -83,25 +83,64 @@ const ResumeUpload = () => {
 
   useEffect(() => {
     fetchHistoryAndRestoreLatest();
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
 
+  // Helper to normalize breakdown properties across schema variations
+  const normalizeBreakdown = (rawBreakdown) => {
+    if (!rawBreakdown) return null;
+    return {
+      skillsMatch: rawBreakdown.skillsMatch ?? rawBreakdown.skills ?? 0,
+      keywordOptimization: rawBreakdown.keywordOptimization ?? rawBreakdown.keywords ?? 0,
+      experienceMatch: rawBreakdown.experienceMatch ?? rawBreakdown.experience ?? 0,
+      formattingScore: rawBreakdown.formattingScore ?? rawBreakdown.formatting ?? rawBreakdown.structure ?? 0,
+    };
+  };
+
+  // Helper to normalize suggestions/skills from both AI and deterministic formats
+  const normalizeSkillsList = (list) => {
+    if (!Array.isArray(list)) return [];
+    return list.map(item => {
+      if (typeof item === 'string') return { skill: item, importance: 6 };
+      if (item?.name) return { skill: item.name, importance: item.importance || 6 };
+      return item;
+    });
+  };
+
+  const normalizeSuggestionsList = (latest) => {
+    if (Array.isArray(latest.suggestions) && latest.suggestions.length > 0) {
+      return latest.suggestions;
+    }
+    if (Array.isArray(latest.optimizationSuggestions) && latest.optimizationSuggestions.length > 0) {
+      return latest.optimizationSuggestions;
+    }
+    if (Array.isArray(latest.areasForImprovement) && latest.areasForImprovement.length > 0) {
+      return latest.areasForImprovement;
+    }
+    return [
+      "Include more quantifiable metrics (percentages, numbers, team sizes) in experience bullets.",
+      "Add direct target keywords and skills aligned with your prospective role."
+    ];
+  };
+
   const fetchHistoryAndRestoreLatest = async () => {
     setLoadingHistory(true);
     try {
       const res = await api.get("/resume/history");
-      if (res.data?.success && res.data?.data) {
+      if (res.data?.success && Array.isArray(res.data?.data)) {
         const hist = res.data.data;
         setHistory(hist);
 
         // Automatically restore the latest version if no file/feedback is currently active
         if (hist.length > 0) {
-          const latest = hist[0]; // since backend sorts by version: -1
+          const latest = hist[0]; // backend sorts by version: -1
 
           setFeedback((prevFeedback) => {
-            // Restore only if user hasn't already analyzed a fresh session
             if (!prevFeedback) {
               setFile({
                 name: latest.fileName || "restored_resume.pdf",
@@ -110,14 +149,22 @@ const ResumeUpload = () => {
                 _id: latest._id,
               });
               setParsedText(latest.parsedText || "");
+
+              const skillsGap = normalizeSkillsList(latest.skillsGap || latest.missingKeywords);
+              const matchedSkills = normalizeSkillsList(latest.matchedSkills || latest.recommendedSkills);
+              const suggestions = normalizeSuggestionsList(latest);
+              const breakdown = normalizeBreakdown(latest.breakdown);
+
               return {
-                score: latest.score,
-                breakdown: latest.breakdown,
-                sectionAnalysis: latest.sectionAnalysis,
-                skillsGap: latest.skillsGap,
-                matchedSkills: latest.matchedSkills,
-                suggestions: latest.suggestions,
-                version: latest.version,
+                score: latest.score ?? 0,
+                breakdown: breakdown,
+                sectionAnalysis: Array.isArray(latest.sectionAnalysis) && latest.sectionAnalysis.length > 0
+                  ? latest.sectionAnalysis
+                  : (latest.sectionCompleteness || []),
+                skillsGap: skillsGap,
+                matchedSkills: matchedSkills,
+                suggestions: suggestions,
+                version: latest.version || 1,
                 _id: latest._id,
                 createdAt: latest.createdAt,
                 isRestored: true,
@@ -128,8 +175,8 @@ const ResumeUpload = () => {
 
           // Set default versions for side-by-side comparison
           if (hist.length >= 2) {
-            setCompareVersionA(hist[1]); // previous version baseline
-            setCompareVersionB(hist[0]); // latest version target
+            setCompareVersionA(hist[1]);
+            setCompareVersionB(hist[0]);
           } else if (hist.length === 1) {
             setCompareVersionA(hist[0]);
             setCompareVersionB(hist[0]);
@@ -209,7 +256,18 @@ const ResumeUpload = () => {
         timeout: 60000,
       });
       if (res.data.success && res.data.feedback) {
-        const resultFeedback = res.data.feedback;
+        const rawFeedback = res.data.feedback;
+        const resultFeedback = {
+          ...rawFeedback,
+          breakdown: normalizeBreakdown(rawFeedback.breakdown),
+          sectionAnalysis:
+            Array.isArray(rawFeedback.sectionAnalysis) && rawFeedback.sectionAnalysis.length > 0
+              ? rawFeedback.sectionAnalysis
+              : (rawFeedback.sectionCompleteness || []),
+          skillsGap: normalizeSkillsList(rawFeedback.skillsGap || rawFeedback.missingKeywords),
+          matchedSkills: normalizeSkillsList(rawFeedback.matchedSkills || rawFeedback.recommendedSkills),
+          suggestions: normalizeSuggestionsList(rawFeedback),
+        };
         // Inject saved DB details if returned
         if (res.data.resume) {
           resultFeedback._id = res.data.resume._id;
@@ -282,13 +340,15 @@ const ResumeUpload = () => {
       _id: item._id,
     });
     setFeedback({
-      score: item.score,
-      breakdown: item.breakdown,
-      sectionAnalysis: item.sectionAnalysis,
-      skillsGap: item.skillsGap,
-      matchedSkills: item.matchedSkills,
-      suggestions: item.suggestions,
-      version: item.version,
+      score: item.score ?? 0,
+      breakdown: normalizeBreakdown(item.breakdown),
+      sectionAnalysis: Array.isArray(item.sectionAnalysis) && item.sectionAnalysis.length > 0
+        ? item.sectionAnalysis
+        : (item.sectionCompleteness || []),
+      skillsGap: normalizeSkillsList(item.skillsGap || item.missingKeywords),
+      matchedSkills: normalizeSkillsList(item.matchedSkills || item.recommendedSkills),
+      suggestions: normalizeSuggestionsList(item),
+      version: item.version || 1,
       _id: item._id,
       createdAt: item.createdAt,
       isRestored: true,
@@ -678,13 +738,27 @@ const ResumeUpload = () => {
               </Card>
             )}
 
-            {/* Empty State */}
+            {/* Empty / Loading History State */}
             {!loading && !feedback && (
               <Card className="text-center p-16 text-[#a3a3a3] min-h-[400px] flex flex-col items-center justify-center">
-                <ClipboardList size={64} className="mb-4 opacity-50" />
-                <p className="text-base m-0">
-                  Upload a resume to instantly review score benchmarks
-                </p>
+                {loadingHistory ? (
+                  <>
+                    <div className="w-12 h-12 mx-auto mb-4 rounded-full border-4 border-blue-500/20 border-t-blue-500 animate-spin" />
+                    <p className="text-base text-[#fafafa] m-0 mb-1">
+                      Restoring saved resume profile...
+                    </p>
+                    <p className="text-xs text-[#a3a3a3] m-0">
+                      Checking your latest ATS scores and version history
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <ClipboardList size={64} className="mb-4 opacity-50" />
+                    <p className="text-base m-0">
+                      Upload a resume to instantly review score benchmarks
+                    </p>
+                  </>
+                )}
               </Card>
             )}
 

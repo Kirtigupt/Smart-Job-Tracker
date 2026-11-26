@@ -254,7 +254,7 @@ const InterviewSession = () => {
         conversationHistory,
         currentQuestion: currentQuestionText,
         userAnswer: answerText,
-        targetCompany,
+        targetCompany, jobDescription: location.state?.jobDescription || "", interviewMode: location.state?.interviewMode || "",
       });
 
       setConversationHistory([
@@ -341,7 +341,7 @@ const InterviewSession = () => {
 
     try {
       const response = await api.post("/interview/evaluate", {
-        answers: finalAnswers,
+        answers: finalAnswers, interviewMode: location.state?.interviewMode || "",
       });
       navigate("/interview-feedback", {
         state: {
@@ -569,7 +569,7 @@ const InterviewSession = () => {
               <Badge variant={getBadgeVariant(currentQ.difficulty)}>
                 {currentQ.difficulty}
               </Badge>
-              {currentQ.company && currentQ.company !== 'General' && currentQ.company !== 'General Interview' && (
+              {location.state?.interviewMode && (<Badge variant="outline" className="flex items-center gap-1 uppercase tracking-wider text-[10px] border-blue-500/50 text-blue-400">{location.state.interviewMode} MODE</Badge>)}{currentQ.company && currentQ.company !== 'General' && currentQ.company !== 'General Interview' && (
                 <Badge
                   variant="outline"
                   className="flex items-center gap-1 uppercase tracking-wider text-[10px]"

@@ -19,30 +19,80 @@ const Sidebar = () => {
   };
 
   const navItems = [
-    { name: 'Dashboard', path: '/', icon: <LayoutDashboard size={20} /> },
-    { 
-      name: 'Jobs', 
-      icon: <Briefcase size={20} />,
-      subItems: [
-        { name: 'Job Search', path: '/job-search' },
-        { name: 'Saved Jobs', path: '/job-search/saved' },
-        { name: 'Application Tracker', path: '/jobs' }
-      ]
-    },
+    { name: 'Overview', path: '/', icon: <LayoutDashboard size={20} /> },
+    { name: 'Find Jobs', path: '/job-search', icon: <Briefcase size={20} /> },
     { 
       name: 'Resume', 
-      icon: <FileText size={20} />, 
+      icon: <FileText size={20} />,
       subItems: [
-        { name: 'Create Resume', path: '/resume-builder' },
-        { name: 'Analyze your resume', path: '/resume' },
-        { name: 'My Resumes', path: '/my-resumes' }
+        { 
+          name: 'Build Your Resume', 
+          path: '/resume-builder',
+          icon: <PenTool size={16} />,
+          matchPaths: ['/resume-builder', '/resume-editor']
+        },
+        { 
+          name: 'My Resume', 
+          path: '/my-resumes',
+          icon: <FileText size={16} />,
+          matchPaths: ['/my-resumes', '/resume']
+        },
       ]
     },
-    { name: 'Interview Prep', path: '/interview-prep', icon: <BookOpen size={20} /> },
+    { name: 'AI Mock Interview', path: '/interview-prep', icon: <BookOpen size={20} /> },
     { name: 'Career Roadmap', path: '/roadmap', icon: <Map size={20} /> },
-    { name: 'Performance', path: '/performance', icon: <TrendingUp size={20} /> },
+    { name: 'My Progress', path: '/performance', icon: <TrendingUp size={20} /> },
     { name: 'Settings', path: '/settings', icon: <Settings size={20} /> },
   ];
+
+  const isSubItemActive = (sub) => {
+    if (location.pathname === sub.path) return true;
+    if (sub.matchPaths) {
+      return sub.matchPaths.some(
+        (p) => location.pathname === p || location.pathname.startsWith(p + '/')
+      );
+    }
+    return false;
+  };
+
+  const isItemActive = (item) => {
+    if (item.subItems) {
+      return item.subItems.some(sub => isSubItemActive(sub));
+    }
+    return location.pathname === item.path;
+  };
+
+  const [openMenus, setOpenMenus] = useState(() => {
+    const isResumeActive =
+      location.pathname === '/resume-builder' ||
+      location.pathname.startsWith('/resume-editor') ||
+      location.pathname === '/my-resumes' ||
+      location.pathname === '/resume';
+    return {
+      Resume: isResumeActive || true,
+    };
+  });
+
+  // Automatically keep parent menu open if user navigates to any sub-item
+  React.useEffect(() => {
+    navItems.forEach((item) => {
+      if (item.subItems && item.subItems.some((sub) => isSubItemActive(sub))) {
+        setOpenMenus((prev) => ({ ...prev, [item.name]: true }));
+      }
+    });
+  }, [location.pathname]);
+
+  const toggleMenu = (menuName) => {
+    if (isCollapsed) {
+      setIsCollapsed(false);
+      setOpenMenus((prev) => ({ ...prev, [menuName]: true }));
+    } else {
+      setOpenMenus((prev) => ({
+        ...prev,
+        [menuName]: !prev[menuName],
+      }));
+    }
+  };
 
   if (!user) return null;
 
@@ -55,10 +105,10 @@ const Sidebar = () => {
       <div className="flex items-center justify-between h-16 px-4 border-b border-[#262626]">
         {!isCollapsed && (
           <div className="flex items-center gap-2 overflow-hidden">
-            <div className="bg-blue-600 p-1.5 rounded-md shrink-0 flex items-center justify-center">
+            <div className="bg-gradient-to-br from-indigo-500 to-purple-600 p-1.5 rounded-lg shrink-0 flex items-center justify-center shadow-lg shadow-indigo-500/20">
               <Briefcase size={18} className="text-white" />
             </div>
-            <span className="text-lg font-bold text-[#fafafa] tracking-tight whitespace-nowrap">AIHireX</span>
+            <span className="text-lg font-bold text-[#fafafa] tracking-tight whitespace-nowrap">AIHire<span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-400">X</span></span>
           </div>
         )}
         {isCollapsed && (
@@ -80,24 +130,30 @@ const Sidebar = () => {
       <div className="flex-1 py-6 flex flex-col gap-1 px-3 overflow-y-auto custom-scrollbar">
         {navItems.map((item) => {
           if (item.subItems) {
-            const isActive = item.subItems.some(sub => location.pathname === sub.path);
-            const [isOpen, setIsOpen] = useState(isActive);
+            const isParentActive = isItemActive(item);
+            const isOpen = Boolean(openMenus[item.name]);
+            const menuId = `submenu-${item.name.toLowerCase().replace(/\s+/g, '-')}`;
+
             return (
               <div key={item.name} className="flex flex-col">
                 <button
-                  onClick={() => {
-                    if (isCollapsed) setIsCollapsed(false);
-                    setIsOpen(!isOpen);
-                  }}
-                  className={`flex items-center justify-between px-3 py-2.5 rounded-md transition-colors relative group ${
-                    isActive
-                      ? 'bg-[#171717] text-[#fafafa]'
-                      : 'text-[#a3a3a3] hover:bg-[#171717]/50 hover:text-[#fafafa]'
+                  type="button"
+                  onClick={() => toggleMenu(item.name)}
+                  aria-expanded={isOpen}
+                  aria-controls={menuId}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition-all duration-200 relative group text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                    isParentActive
+                      ? 'bg-white/10 text-white font-medium border border-white/10 shadow-sm'
+                      : 'text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent'
                   }`}
-                  title={isCollapsed ? item.name : undefined}
+                  title={isCollapsed ? `${item.name} (Click to expand)` : undefined}
                 >
                   <div className="flex items-center gap-3">
-                    <div className={`shrink-0 ${isActive ? 'text-blue-500' : ''}`}>
+                    <div
+                      className={`shrink-0 transition-colors ${
+                        isParentActive ? 'text-blue-400' : 'text-zinc-400 group-hover:text-white'
+                      }`}
+                    >
                       {item.icon}
                     </div>
                     {!isCollapsed && (
@@ -105,24 +161,38 @@ const Sidebar = () => {
                     )}
                   </div>
                   {!isCollapsed && (
-                    <ChevronDown size={14} className={`transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 shrink-0 ${
+                        isOpen ? 'rotate-180 text-blue-400' : 'text-zinc-400 group-hover:text-zinc-200'
+                      }`}
+                    />
                   )}
                 </button>
+
                 {(!isCollapsed && isOpen) && (
-                  <div className="flex flex-col gap-1 mt-1 ml-9">
+                  <div
+                    id={menuId}
+                    role="region"
+                    aria-label={`${item.name} submenu`}
+                    className="flex flex-col gap-1 mt-1.5 pl-3 ml-5 border-l border-[#262626]"
+                  >
                     {item.subItems.map((sub) => {
-                      const isSubActive = location.pathname === sub.path;
+                      const isSubActive = isSubItemActive(sub);
                       return (
                         <Link
                           key={sub.name}
                           to={sub.path}
-                          className={`px-3 py-2 rounded-md text-sm transition-colors ${
+                          className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 group/sub ${
                             isSubActive
-                              ? 'text-[#fafafa] bg-[#171717]/50 font-medium'
-                              : 'text-[#a3a3a3] hover:text-[#fafafa] hover:bg-[#171717]/30'
+                              ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white font-medium shadow-[0_0_12px_rgba(168,85,247,0.3)]'
+                              : 'text-zinc-400 hover:text-white hover:bg-white/5'
                           }`}
                         >
-                          {sub.name}
+                          <div className={`shrink-0 ${isSubActive ? 'text-white' : 'text-zinc-400 group-hover/sub:text-zinc-200'}`}>
+                            {sub.icon}
+                          </div>
+                          <span className="whitespace-nowrap text-sm">{sub.name}</span>
                         </Link>
                       );
                     })}
@@ -137,18 +207,18 @@ const Sidebar = () => {
             <Link
               key={item.name}
               to={item.path}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-md transition-colors relative group ${
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-300 relative group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                 isActive
-                  ? 'bg-[#171717] text-[#fafafa]'
-                  : 'text-[#a3a3a3] hover:bg-[#171717]/50 hover:text-[#fafafa]'
+                  ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white font-medium shadow-[0_0_15px_rgba(168,85,247,0.3)]'
+                  : 'text-zinc-400 hover:text-white hover:bg-white/5'
               }`}
               title={isCollapsed ? item.name : undefined}
             >
-              <div className={`shrink-0 ${isActive ? 'text-blue-500' : ''}`}>
+              <div className={`shrink-0 ${isActive ? 'text-white' : ''}`}>
                 {item.icon}
               </div>
               {!isCollapsed && (
-                <span className="font-medium text-sm whitespace-nowrap">{item.name}</span>
+                <span className="text-sm whitespace-nowrap">{item.name}</span>
               )}
             </Link>
           );
@@ -164,14 +234,15 @@ const Sidebar = () => {
                 Admin Dashboard
               </Link>
             )}
-            <Link to="/recruiter" className="flex items-center justify-center gap-2 px-3 py-2 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-md hover:bg-emerald-500/20 transition-colors text-xs font-semibold w-full">
-              <Users size={14} />
-              Recruiter Portal
-            </Link>
             <div className="flex items-center justify-between mt-2">
-              <div className="flex flex-col overflow-hidden">
-                <span className="text-sm font-medium text-[#fafafa] truncate">{user.name}</span>
-                <span className="text-xs text-[#a3a3a3] truncate">{user.email}</span>
+              <div className="flex items-center gap-3 overflow-hidden">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-500 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                  {user.name?.charAt(0).toUpperCase() || 'U'}
+                </div>
+                <div className="flex flex-col overflow-hidden">
+                  <span className="text-sm font-medium text-[#fafafa] truncate">{user.name}</span>
+                  <span className="text-xs text-[#a3a3a3] truncate">{user.email}</span>
+                </div>
               </div>
               <button onClick={handleLogout} className="p-2 text-[#a3a3a3] hover:text-red-400 hover:bg-red-500/10 rounded-md transition-colors shrink-0" title="Logout">
                 <LogOut size={16} />
@@ -180,9 +251,6 @@ const Sidebar = () => {
           </>
         ) : (
           <div className="flex flex-col items-center gap-4">
-             <Link to="/recruiter" className="p-2 bg-emerald-500/10 text-emerald-400 rounded-md hover:bg-emerald-500/20 transition-colors" title="Recruiter Portal">
-              <Users size={16} />
-            </Link>
             <button onClick={handleLogout} className="p-2 text-[#a3a3a3] hover:text-red-400 hover:bg-red-500/10 rounded-md transition-colors" title="Logout">
               <LogOut size={16} />
             </button>

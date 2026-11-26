@@ -220,14 +220,6 @@ const Navbar = () => {
         
         <div className="h-8 w-px bg-slate-700 mx-2 hidden sm:block"></div>
         
-        <Link 
-          to="/recruiter" 
-          className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded-lg hover:bg-emerald-500/20 transition-all font-semibold text-sm shadow-[0_0_10px_rgba(16,185,129,0.1)]"
-        >
-          <Users size={16} />
-          Recruiter Portal
-        </Link>
-        
         <button
           onClick={handleLogout}
           className="p-2 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"

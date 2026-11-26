@@ -35,7 +35,6 @@ const TopHeader = () => {
     if (path === '/roadmap') return 'Career Roadmap';
     if (path === '/performance') return 'Performance Analytics';
     if (path === '/settings') return 'Settings';
-    if (path === '/recruiter') return 'Recruiter Portal';
     return path.substring(1).split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
   };
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, FileText, Copy, Trash2, Edit2, Download, Calendar, ExternalLink } from 'lucide-react';
+import { Plus, FileText, Copy, Trash2, Edit2, Download, Calendar, ExternalLink, Upload } from 'lucide-react';
 import api from '../services/api';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -65,14 +65,19 @@ const MyResumes = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div className="flex justify-between items-center mb-8">
+      <div className="flex flex-wrap justify-between items-center gap-4 mb-8">
         <div>
           <h1 className="text-3xl font-bold text-white mb-2">My Resumes</h1>
-          <p className="text-gray-400">Manage and edit your saved resumes.</p>
+          <p className="text-gray-400">Manage, view, and edit your saved resumes.</p>
         </div>
-        <Button onClick={() => navigate('/resume-builder?new=true')} className="bg-emerald-600 hover:bg-emerald-700">
-          <Plus className="w-5 h-5 mr-2" /> Create New Resume
-        </Button>
+        <div className="flex items-center gap-3">
+          <Button variant="outline" onClick={() => navigate('/resume')} className="border-[#333] text-gray-300 hover:text-white hover:bg-[#1f1f1f]">
+            <Upload className="w-4 h-4 mr-2" /> Upload & Analyze
+          </Button>
+          <Button onClick={() => navigate('/resume-builder?new=true')} className="bg-emerald-600 hover:bg-emerald-700">
+            <Plus className="w-5 h-5 mr-2" /> Create New Resume
+          </Button>
+        </div>
       </div>
 
       {error && (
@@ -85,10 +90,15 @@ const MyResumes = () => {
         <div className="text-center py-20 bg-[#111111] rounded-2xl border border-[#262626]">
           <FileText className="w-16 h-16 text-gray-600 mx-auto mb-4" />
           <h3 className="text-xl font-medium text-white mb-2">No resumes yet</h3>
-          <p className="text-gray-400 mb-6">Create your first ATS-friendly resume to get started.</p>
-          <Button onClick={() => navigate('/resume-builder?new=true')}>
-            Start Building
-          </Button>
+          <p className="text-gray-400 mb-6">Create your first ATS-friendly resume or upload an existing file to get started.</p>
+          <div className="flex items-center justify-center gap-4">
+            <Button onClick={() => navigate('/resume-builder?new=true')} className="bg-emerald-600 hover:bg-emerald-700">
+              Start Building
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/resume')} className="border-[#333] text-gray-300 hover:text-white hover:bg-[#1f1f1f]">
+              <Upload className="w-4 h-4 mr-2" /> Upload Resume
+            </Button>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

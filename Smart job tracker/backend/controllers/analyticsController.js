@@ -74,9 +74,16 @@ exports.getProgressDashboard = async (req, res) => {
     
     let skillsAdded = latestResume ? latestResume.skills : [];
     let skillsMissing = latestResume ? latestResume.missingKeywords : [];
-    const skillGapReduction = skillsMissing.length > 0 ? 
-      Math.max(100 - Math.round((skillsMissing.length / (skillsAdded.length + skillsMissing.length || 1)) * 100), 0) 
-      : 100;
+    
+    // Fix: If no resume, we don't have a gap reduction.
+    let skillGapReduction = null;
+    if (latestResume) {
+      if (skillsMissing.length > 0) {
+        skillGapReduction = Math.max(100 - Math.round((skillsMissing.length / (skillsAdded.length + skillsMissing.length || 1)) * 100), 0);
+      } else {
+        skillGapReduction = 100;
+      }
+    }
 
     // 5. Build Timeline / Generate Snapshot
     const today = new Date();
@@ -116,11 +123,21 @@ exports.getProgressDashboard = async (req, res) => {
       interviewScore: m.interviewScore,
       readinessScore: m.jobReadinessScore
     }));
+    
+    // Generate Recent Activity manually from history
+    let recentActivity = [];
+    if (latestResume) recentActivity.push({ type: 'Resume', title: 'Resume Analyzed', date: latestResume.createdAt, link: `/resume-editor/${latestResume._id}` });
+    if (latestInterview) recentActivity.push({ type: 'Interview', title: 'Practiced Interview', date: latestInterview.date, link: `/interview-feedback?id=${latestInterview._id}` });
+    
+    const latestJob = jobs[jobs.length - 1];
+    if (latestJob) recentActivity.push({ type: 'Job', title: 'Explored Jobs', date: latestJob.dateApplied || latestJob.createdAt, link: '/job-search' });
+    
+    recentActivity.sort((a, b) => new Date(b.date) - new Date(a.date));
 
     // Generate AI Insights heuristically for speed
     const aiInsights = {
-      strengths: latestInterview?.strengths?.slice(0,2) || ['Communication', 'General Knowledge'],
-      weaknesses: latestInterview?.weaknesses?.slice(0,2) || ['Advanced System Design', 'Specific Tooling'],
+      strengths: latestInterview?.strengths?.slice(0,2) || [],
+      weaknesses: latestInterview?.weaknesses?.slice(0,2) || [],
       recommendation: currentReadiness > 80 
          ? "You are highly job-ready. Focus on applying to Senior/Mid roles and negotiating offers."
          : currentReadiness > 50 
@@ -137,12 +154,12 @@ exports.getProgressDashboard = async (req, res) => {
         skillsMissing,
         skillGapReduction
       },
-      roadmapStats: {
+      roadmapStats: latestRoadmap ? {
         completedTopics: completedNodesCount,
         totalTopics: totalNodes,
         percentage: roadmapProgressPct,
         learningHours: completedNodesCount * 15 // Assuming ~15 hours per topic
-      },
+      } : null,
       jobStats: {
         totalApplications: totalJobs,
         applied,
@@ -151,9 +168,12 @@ exports.getProgressDashboard = async (req, res) => {
         successRate,
         interviewRate
       },
-      aiInsights
+      aiInsights,
+      recentActivity,
+      hasResume: !!latestResume,
+      hasInterview: !!latestInterview,
+      targetRole: latestRoadmap?.targetRole || latestResume?.targetRole || null
     });
-
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

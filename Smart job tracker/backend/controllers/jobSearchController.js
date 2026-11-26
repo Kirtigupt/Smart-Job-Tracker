@@ -34,6 +34,75 @@ const expandSearchQuery = (query) => {
   return expanded;
 };
 
+// Calculate slice parameters for mixed distribution (target 70% India, 30% International)
+const calculatePaginationSlices = (indiaTotal, intlTotal, limit, pageNum) => {
+  const targetIndia = Math.round(limit * 0.7);
+  const targetIntl = limit - targetIndia;
+
+  let consumedIndia = 0;
+  let consumedIntl = 0;
+
+  for (let p = 1; p < pageNum; p++) {
+    const remainInd = Math.max(0, indiaTotal - consumedIndia);
+    const remainIntl = Math.max(0, intlTotal - consumedIntl);
+
+    let takeInd = Math.min(targetIndia, remainInd);
+    let takeIntl = Math.min(targetIntl, remainIntl);
+
+    if (takeInd < targetIndia) {
+      const extraIntl = Math.min(remainIntl - takeIntl, targetIndia - takeInd);
+      takeIntl += Math.max(0, extraIntl);
+    } else if (takeIntl < targetIntl) {
+      const extraInd = Math.min(remainInd - takeInd, targetIntl - takeIntl);
+      takeInd += Math.max(0, extraInd);
+    }
+
+    consumedIndia += takeInd;
+    consumedIntl += takeIntl;
+  }
+
+  const remainInd = Math.max(0, indiaTotal - consumedIndia);
+  const remainIntl = Math.max(0, intlTotal - consumedIntl);
+
+  let fetchIndiaCount = Math.min(targetIndia, remainInd);
+  let fetchIntlCount = Math.min(targetIntl, remainIntl);
+
+  if (fetchIndiaCount < targetIndia) {
+    const extraIntl = Math.min(remainIntl - fetchIntlCount, targetIndia - fetchIndiaCount);
+    fetchIntlCount += Math.max(0, extraIntl);
+  } else if (fetchIntlCount < targetIntl) {
+    const extraInd = Math.min(remainInd - fetchIndiaCount, targetIntl - fetchIntlCount);
+    fetchIndiaCount += Math.max(0, extraInd);
+  }
+
+  return {
+    skipIndia: consumedIndia,
+    limitIndia: fetchIndiaCount,
+    skipIntl: consumedIntl,
+    limitIntl: fetchIntlCount
+  };
+};
+
+// Interleave jobs with 2:1 priority for India listings
+const interleaveJobs = (indiaJobs, intlJobs) => {
+  const result = [];
+  let i = 0, j = 0;
+  while (i < indiaJobs.length || j < intlJobs.length) {
+    for (let k = 0; k < 2 && i < indiaJobs.length; k++) {
+      result.push(indiaJobs[i++]);
+    }
+    if (j < intlJobs.length) {
+      result.push(intlJobs[j++]);
+    }
+    if (i >= indiaJobs.length && j < intlJobs.length) {
+      while (j < intlJobs.length) {
+        result.push(intlJobs[j++]);
+      }
+    }
+  }
+  return result;
+};
+
 // @desc    Search jobs from external API and cache to DB, and merge with internal jobs
 // @route   GET /api/job-search
 // @access  Private
@@ -49,10 +118,11 @@ exports.searchJobs = async (req, res) => {
       jobType = '',
       isInternal = '',
       location = '',
-      skills = ''
+      skills = '',
+      tab = 'all'
     } = req.query;
 
-    if (query) {
+    if (query && req.user) {
       await SearchHistory.create({
         user: req.user.id,
         searchQuery: query,
@@ -66,8 +136,6 @@ exports.searchJobs = async (req, res) => {
     if (isNaN(limitNum) || limitNum < 1 || limitNum > 50) limitNum = 20;
 
     let cachedJobs = [];
-    // Do NOT fetch from external API during pagination. Read from MongoDB only.
-
     let dbQuery = { status: { $in: ['Active', 'ACTIVE'] } };
     
     // 3. Easy Apply rule: only filter if user explicitly selected it
@@ -87,37 +155,110 @@ exports.searchJobs = async (req, res) => {
     // Initialize $and array to correctly combine complex OR-based filters
     dbQuery.$and = [];
 
+    // Filter by Tab (Saved / Applied)
+    let isUserTab = false;
+    let tabCounts = { all: 0, applied: 0, saved: 0 };
+
+    if (req.user) {
+      try {
+        const [allCount, savedCount, appliedCount] = await Promise.all([
+          JobListing.countDocuments({ status: { $in: ['Active', 'ACTIVE'] } }),
+          SavedJob.countDocuments({ user: req.user.id }),
+          require('../models/Job').countDocuments({ user: req.user.id, jobListingId: { $exists: true, $ne: null } })
+        ]);
+        tabCounts.all = allCount;
+        tabCounts.saved = savedCount;
+        tabCounts.applied = appliedCount;
+      } catch (err) {
+        console.error('Error fetching tab counts:', err);
+      }
+
+      if (tab === 'saved') {
+        isUserTab = true;
+        const userSaved = await SavedJob.find({ user: req.user.id }).select('jobListing');
+        const savedIds = userSaved.map(s => s.jobListing).filter(Boolean);
+        dbQuery._id = { $in: savedIds };
+      } else if (tab === 'applied') {
+        isUserTab = true;
+        const userTracked = await require('../models/Job').find({ 
+          user: req.user.id, 
+          jobListingId: { $exists: true, $ne: null } 
+        }).select('jobListingId');
+        const trackedIds = userTracked.map(t => t.jobListingId).filter(Boolean);
+        dbQuery._id = { $in: trackedIds };
+      }
+    }
+
     // 2. Advanced Filters
-    if (workMode) {
+    if (workMode && workMode !== 'Any' && workMode !== 'all') {
       dbQuery.workMode = { $regex: new RegExp(workMode, 'i') };
     }
     
-    if (experienceLevel) {
-      dbQuery.experienceLevel = { $regex: new RegExp(experienceLevel, 'i') };
+    if (experienceLevel && experienceLevel !== 'Any' && experienceLevel !== 'all') {
+      const expRegex = new RegExp(experienceLevel, 'i');
+      dbQuery.$and.push({
+        $or: [
+          { experienceLevel: { $regex: expRegex } },
+          { title: { $regex: expRegex } },
+          { tags: { $regex: expRegex } }
+        ]
+      });
     }
     
-    if (jobType) {
+    if (jobType && jobType !== 'Any' && jobType !== 'all') {
       const typeRegex = new RegExp(jobType.replace('-', '.*'), 'i');
       dbQuery.$and.push({
         $or: [
+          { jobType: { $regex: typeRegex } },
           { description: { $regex: typeRegex } },
           { tags: { $regex: typeRegex } }
         ]
       });
     }
 
-    if (category) {
-      const catRegex = new RegExp(category, 'i');
+    if (category && category !== 'All' && category !== 'all') {
+      const catRegex = new RegExp(category.replace(/-/g, '.*'), 'i');
       dbQuery.$and.push({
         $or: [
           { tags: { $regex: catRegex } },
-          { jobCategory: { $regex: catRegex } }
+          { jobCategory: { $regex: catRegex } },
+          { title: { $regex: catRegex } }
         ]
       });
     }
 
-    if (location) {
-      dbQuery.location = { $regex: new RegExp(location, 'i') };
+    // Location filtering
+    const INDIA_LOCATION_REGEX = /\b(India|Bangalore|Bengaluru|Delhi|New Delhi|NCR|Mumbai|Bombay|Pune|Hyderabad|Chennai|Madras|Kolkata|Calcutta|Noida|Gurgaon|Gurugram|Ahmedabad|Jaipur|Kochi|Cochin|Chandigarh|Indore|Coimbatore|Trivandrum|Thiruvananthapuram|Karnataka|Maharashtra|Tamil Nadu|Telangana|Uttar Pradesh|Haryana|Kerala|Gujarat|West Bengal|Rajasthan|Punjab|Madhya Pradesh|Andhra Pradesh)\b/i;
+    const WORLDWIDE_REMOTE_REGEX = /^(Worldwide|Anywhere|Global|Remote - Worldwide|Remote \(Worldwide\)|Anywhere in the World|APAC)$/i;
+
+    const indiaConditionOr = [
+      { location: { $regex: INDIA_LOCATION_REGEX } },
+      { sourceApi: 'IndianAPI' },
+      { currency: 'INR' },
+      {
+        $and: [
+          { workMode: { $regex: /remote/i } },
+          { location: { $regex: WORLDWIDE_REMOTE_REGEX } }
+        ]
+      }
+    ];
+
+    const trimmedLocation = (location || '').trim();
+    const isSpecificLocation = isUserTab || Boolean(
+      trimmedLocation && 
+      trimmedLocation.toLowerCase() !== 'all' && 
+      trimmedLocation.toLowerCase() !== 'global'
+    );
+
+    if (isSpecificLocation && !isUserTab) {
+      if (trimmedLocation.toLowerCase() === 'india') {
+        dbQuery.$and.push({ $or: indiaConditionOr });
+      } else {
+        const escapeRegex = (text) => text.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
+        dbQuery.$and.push({
+          location: { $regex: new RegExp(escapeRegex(trimmedLocation), 'i') }
+        });
+      }
     }
 
     if (skills) {
@@ -137,27 +278,68 @@ exports.searchJobs = async (req, res) => {
       delete dbQuery.$and;
     }
 
-    const skip = (pageNum - 1) * limitNum;
     let jobs = [];
     let total = 0;
     let isFallback = false; // Preserved for API response shape
-    
-    const executeQuery = async (queryObj, sortRules) => {
-      const projection = queryObj.$text ? { score: { $meta: 'textScore' } } : {};
-      
-      const results = await JobListing.find(queryObj, projection)
-        .sort(sortRules)
-        .skip(skip)
-        .limit(limitNum);
-        
-      const count = await JobListing.countDocuments(queryObj);
-      return { results, count };
-    };
+
+    const projection = dbQuery.$text ? { score: { $meta: 'textScore' } } : {};
 
     try {
-      let { results, count } = await executeQuery(dbQuery, sortObj);
-      jobs = results;
-      total = count;
+      if (isSpecificLocation) {
+        // Explicit location query: standard single-path pagination
+        const skip = (pageNum - 1) * limitNum;
+        const results = await JobListing.find(dbQuery, projection)
+          .sort(sortObj)
+          .skip(skip)
+          .limit(limitNum);
+        const count = await JobListing.countDocuments(dbQuery);
+        jobs = results;
+        total = count;
+      } else {
+        // Default Mixed Feed: 70% India prioritization + 30% International
+        const baseConditions = dbQuery.$and ? [...dbQuery.$and] : [];
+        const baseQuery = { ...dbQuery };
+        delete baseQuery.$and;
+
+        const indiaQuery = {
+          ...baseQuery,
+          $and: [...baseConditions, { $or: indiaConditionOr }]
+        };
+
+        const intlQuery = {
+          ...baseQuery,
+          $and: [...baseConditions, { $nor: indiaConditionOr }]
+        };
+
+        const indiaTotal = await JobListing.countDocuments(indiaQuery);
+        const intlTotal = await JobListing.countDocuments(intlQuery);
+        total = indiaTotal + intlTotal;
+
+        const { skipIndia, limitIndia, skipIntl, limitIntl } = calculatePaginationSlices(
+          indiaTotal,
+          intlTotal,
+          limitNum,
+          pageNum
+        );
+
+        let pageIndia = [];
+        if (limitIndia > 0) {
+          pageIndia = await JobListing.find(indiaQuery, projection)
+            .sort(sortObj)
+            .skip(skipIndia)
+            .limit(limitIndia);
+        }
+
+        let pageIntl = [];
+        if (limitIntl > 0) {
+          pageIntl = await JobListing.find(intlQuery, projection)
+            .sort(sortObj)
+            .skip(skipIntl)
+            .limit(limitIntl);
+        }
+
+        jobs = interleaveJobs(pageIndia, pageIntl);
+      }
 
       // 4. Augment jobs with isSaved and trackedStatus for the UI
       if (req.user && jobs.length > 0) {
@@ -179,9 +361,8 @@ exports.searchJobs = async (req, res) => {
       
     } catch (dbQueryErr) {
       console.error('Error querying DB:', dbQueryErr);
-      // Ensure cachedJobs conforms to expected output structure if DB fails completely
-      jobs = cachedJobs;
-      total = cachedJobs.length;
+      jobs = [];
+      total = 0;
     }
 
     const totalPages = Math.ceil(total / limitNum) || 1;
@@ -189,6 +370,11 @@ exports.searchJobs = async (req, res) => {
       success: true,
       isFallback,
       jobs: jobs,
+      counts: {
+        all: tabCounts.all || total,
+        applied: tabCounts.applied,
+        saved: tabCounts.saved
+      },
       pagination: {
         page: pageNum,
         limit: limitNum,

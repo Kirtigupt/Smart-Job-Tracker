@@ -1,6 +1,12 @@
 const axios = require('axios');
 const JobListing = require('../models/JobListing');
-const { normalizeRemotiveJob, normalizeArbeitnowJob, normalizeJobvettaJob } = require('../utils/jobNormalizer');
+const { 
+  normalizeRemotiveJob, 
+  normalizeArbeitnowJob, 
+  normalizeJobvettaJob,
+  normalizeAdzunaJob,
+  normalizeIndianApiJob
+} = require('../utils/jobNormalizer');
 
 /**
  * Service to aggregate jobs from multiple free public APIs
@@ -102,6 +108,153 @@ const providers = [
       
       return jobs;
     }
+  },
+  {
+    name: 'Adzuna',
+    fetch: async () => {
+      const jobs = [];
+      const appId = process.env.ADZUNA_APP_ID;
+      const appKey = process.env.ADZUNA_APP_KEY;
+      
+      if (!appId || !appKey) {
+        console.warn('Adzuna API credentials not found. Skipping Adzuna sync. Set ADZUNA_APP_ID and ADZUNA_APP_KEY to enable.');
+        return jobs;
+      }
+
+      // Adzuna API endpoint for India (adzuna.in)
+      const country = 'in'; 
+      // Query parameters for IT/Software jobs
+      const queries = ['software', 'developer', 'fresher', 'intern'];
+
+      for (const q of queries) {
+        try {
+          const adzunaUrl = `https://api.adzuna.com/v1/api/jobs/${country}/search/1`;
+          const res = await axios.get(adzunaUrl, {
+            params: {
+              app_id: appId,
+              app_key: appKey,
+              results_per_page: 20,
+              what: q
+            },
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            timeout: 8000
+          });
+
+          if (res.data && Array.isArray(res.data.results)) {
+            const { normalizeAdzunaJob } = require('../utils/jobNormalizer');
+            res.data.results.forEach(job => {
+              jobs.push(normalizeAdzunaJob(job));
+            });
+          }
+        } catch (err) {
+          console.error(`Adzuna query '${q}' failed:`, err.message);
+        }
+      }
+      
+      return jobs;
+    }
+  },
+  {
+    name: 'IndianAPI',
+    fetch: async () => {
+      const jobs = [];
+      const isEnabled = process.env.INDIANAPI_ENABLED === 'true';
+      const apiKey = process.env.INDIANAPI_API_KEY;
+
+      if (!isEnabled) {
+        console.log('IndianAPI is disabled (set INDIANAPI_ENABLED=true to enable). Skipping sync.');
+        return jobs;
+      }
+
+      if (!apiKey) {
+        console.warn('INDIANAPI_API_KEY not configured. Skipping IndianAPI sync.');
+        return jobs;
+      }
+
+      const ApiQuotaTracker = require('../models/ApiQuotaTracker');
+      const now = new Date();
+      const yearMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+      const MONTHLY_LIMIT = 10;
+
+      // Atomic reservation to prevent race conditions across concurrent syncs.
+      // Finds or creates record for current yearMonth if requestCount < MONTHLY_LIMIT.
+      const tracker = await ApiQuotaTracker.findOneAndUpdate(
+        {
+          provider: 'IndianAPI',
+          yearMonth: yearMonth,
+          requestCount: { $lt: MONTHLY_LIMIT }
+        },
+        {
+          $inc: { requestCount: 1 },
+          $set: { lastRequestAt: now }
+        },
+        {
+          returnDocument: 'after',
+          upsert: false
+        }
+      );
+
+      // If document was not matched, either record does not exist yet or limit is reached.
+      let reserved = false;
+      if (tracker) {
+        reserved = true;
+      } else {
+        // Check if tracker document exists for this month
+        const existing = await ApiQuotaTracker.findOne({ provider: 'IndianAPI', yearMonth });
+        if (!existing) {
+          // Initialize first request atomically
+          try {
+            await ApiQuotaTracker.create({
+              provider: 'IndianAPI',
+              yearMonth,
+              requestCount: 1,
+              lastRequestAt: now
+            });
+            reserved = true;
+          } catch (createErr) {
+            // Handled duplicate key if raced with another process
+            const retryDoc = await ApiQuotaTracker.findOneAndUpdate(
+              { provider: 'IndianAPI', yearMonth, requestCount: { $lt: MONTHLY_LIMIT } },
+              { $inc: { requestCount: 1 }, $set: { lastRequestAt: now } },
+              { returnDocument: 'after' }
+            );
+            if (retryDoc) reserved = true;
+          }
+        }
+      }
+
+      if (!reserved) {
+        console.warn(`[IndianAPI] Monthly quota of ${MONTHLY_LIMIT} requests reached for ${yearMonth}. Skipping API call.`);
+        return jobs;
+      }
+
+      console.log(`[IndianAPI] Quota reserved for ${yearMonth}. Executing single request to IndianAPI.`);
+
+      // Outbound call counts conservatively against the quota even if network fails
+      try {
+        const res = await axios.get('https://jobs.indianapi.in/jobs', {
+          headers: { 'x-api-key': apiKey },
+          timeout: 10000
+        });
+
+        if (res.data && Array.isArray(res.data)) {
+          const { normalizeIndianApiJob } = require('../utils/jobNormalizer');
+          res.data.forEach(job => {
+            jobs.push(normalizeIndianApiJob(job));
+          });
+          console.log(`[IndianAPI] Successfully fetched and normalized ${jobs.length} jobs.`);
+        } else {
+          console.warn('[IndianAPI] Received non-array response from endpoint.');
+        }
+      } catch (err) {
+        console.error('[IndianAPI] Request failed:', err.message);
+        // Error logged safely without exposing API key
+      }
+
+      return jobs;
+    }
   }
   // Add new providers here seamlessly
 ];
@@ -178,6 +331,15 @@ exports.syncExternalJobs = async () => {
           { $set: { status: 'EXPIRED' } }
         );
         providerStat.expired = expireRes.modifiedCount || 0;
+
+        // Auto-purge stale expired jobs older than 14 days to prevent storage quota exhaustion
+        const purgeThreshold = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+        await JobListing.deleteMany({
+          isInternal: false,
+          sourceApi: providerName,
+          status: 'EXPIRED',
+          lastSeenAt: { $lt: purgeThreshold }
+        });
       } catch (err) {
         console.error(`Error expiring stale jobs for ${providerName}:`, err.message);
         providerStat.expired = 0;

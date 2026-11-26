@@ -7,8 +7,6 @@ const Register = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState('user');
-  const [companyName, setCompanyName] = useState('');
   const { register } = useContext(AuthContext);
   const navigate = useNavigate();
   const [error, setError] = useState('');
@@ -16,7 +14,7 @@ const Register = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await register(name, email, password, role, companyName);
+      await register(name, email, password, 'user');
       navigate('/');
     } catch (err) {
       setError(err.response?.data?.message || 'Registration failed');
@@ -37,17 +35,6 @@ const Register = () => {
         {error && <div className="mb-4 rounded border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-400">{error}</div>}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="flex gap-4 mb-4">
-            <label className={`flex-1 cursor-pointer rounded-lg border p-3 text-center transition-colors ${role === 'user' ? 'border-blue-500 bg-blue-500/10 text-white' : 'border-[#262626] bg-[#0a0a0a] text-slate-400'}`}>
-              <input type="radio" name="role" value="user" checked={role === 'user'} onChange={() => setRole('user')} className="hidden" />
-              <span className="font-medium">Job Seeker</span>
-            </label>
-            <label className={`flex-1 cursor-pointer rounded-lg border p-3 text-center transition-colors ${role === 'recruiter' ? 'border-blue-500 bg-blue-500/10 text-white' : 'border-[#262626] bg-[#0a0a0a] text-slate-400'}`}>
-              <input type="radio" name="role" value="recruiter" checked={role === 'recruiter'} onChange={() => setRole('recruiter')} className="hidden" />
-              <span className="font-medium">Recruiter</span>
-            </label>
-          </div>
-
           <div>
             <label className="block text-sm font-medium text-slate-300 mb-1">Name</label>
             <div className="relative">
@@ -62,22 +49,6 @@ const Register = () => {
               />
             </div>
           </div>
-
-          {role === 'recruiter' && (
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1">Company Name</label>
-              <div className="relative">
-                <input
-                  type="text"
-                  required
-                  className="glass-input"
-                  placeholder="Acme Corp"
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                />
-              </div>
-            </div>
-          )}
 
           <div>
             <label className="block text-sm font-medium text-slate-300 mb-1">Email</label>

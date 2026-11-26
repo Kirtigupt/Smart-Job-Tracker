@@ -20,14 +20,14 @@ const storage = multer.diskStorage({
 
 // Check file type
 function checkFileType(file, cb) {
-  const filetypes = /pdf/;
+  const filetypes = /pdf|docx|document/;
   const extname = filetypes.test(path.extname(file.originalname).toLowerCase());
   const mimetype = filetypes.test(file.mimetype);
 
-  if (mimetype && extname) {
+  if (mimetype || extname) {
     return cb(null, true);
   } else {
-    cb(new Error('Error: PDFs Only!'));
+    cb(new Error('Error: PDFs and DOCX Only!'));
   }
 }
 

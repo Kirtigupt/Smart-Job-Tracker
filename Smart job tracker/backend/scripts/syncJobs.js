@@ -14,7 +14,7 @@ async function runSync() {
   }
 
   try {
-    await mongoose.connect(process.env.MONGO_URI);
+    await mongoose.connect(process.env.MONGO_URI, { dbName: 'interview_genius' });
     console.log('Connected to MongoDB.\n');
 
     const stats = await jobAggregatorService.syncExternalJobs();

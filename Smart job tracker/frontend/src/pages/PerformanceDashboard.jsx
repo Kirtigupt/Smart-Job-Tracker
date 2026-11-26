@@ -14,8 +14,9 @@ const PerformanceDashboard = () => {
     const fetchHistory = async () => {
       try {
         const response = await api.get('/interview/history');
+        const rawList = Array.isArray(response.data) ? response.data : (response.data?.data || []);
         // Format dates for charts
-        const formattedHistory = response.data.map((item, index) => ({
+        const formattedHistory = rawList.map((item, index) => ({
           ...item,
           displayDate: new Date(item.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
           attempt: `Int. ${index + 1}`

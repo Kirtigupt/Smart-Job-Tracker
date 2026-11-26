@@ -43,3 +43,19 @@ build/
 *.njsproj
 *.sln
 *.sw?
+
+# Unrelated project downloads
+DeskFlow/
+InterviewQuestionGenerator/
+TaskFlow/
+
+# Temporary scratch & test scripts
+**/diagnostic.js
+**/testProd.js
+**/testSearch.js
+**/testStats.js
+**/test-adzuna.js
+**/test-roadmap.js
+**/test_bug.cjs
+**/inspectJobs.js
+

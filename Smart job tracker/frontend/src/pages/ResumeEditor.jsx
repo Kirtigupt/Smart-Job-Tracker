@@ -378,10 +378,11 @@ const ResumeEditor = () => {
         </div>
         <div className="flex gap-3">
           <Button
-            onClick={handlePrint}
+            onClick={handleExportPDF}
+            disabled={isExporting}
             className="bg-emerald-600 hover:bg-emerald-700 text-white"
           >
-            <Download size={16} className="mr-2" /> Download PDF
+            <Download size={16} className="mr-2" /> {isExporting ? "Exporting PDF..." : "Download PDF"}
           </Button>
           <Button
             onClick={() =>

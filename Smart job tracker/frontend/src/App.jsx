@@ -26,8 +26,6 @@ import ResumeEditor from './pages/ResumeEditor';
 import JobSearch from './pages/JobSearch';
 import JobDetails from './pages/JobDetails';
 import SavedJobs from './pages/SavedJobs';
-import RecruiterDashboard from './pages/RecruiterDashboard';
-import ApplicantManagement from './pages/ApplicantManagement';
 
 const AppLayout = ({ children }) => {
   return (
@@ -73,9 +71,6 @@ function App() {
               <Route path="/performance" element={<ProtectedRoute><AppLayout><PerformanceDashboard /></AppLayout></ProtectedRoute>} />
               <Route path="/interview-session" element={<ProtectedRoute><AppLayout><InterviewSession /></AppLayout></ProtectedRoute>} />
               <Route path="/interview-feedback" element={<ProtectedRoute><AppLayout><InterviewFeedback /></AppLayout></ProtectedRoute>} />
-              
-              <Route path="/recruiter/dashboard" element={<ProtectedRoute><AppLayout><RecruiterDashboard /></AppLayout></ProtectedRoute>} />
-              <Route path="/recruiter/jobs/:id/applicants" element={<ProtectedRoute><AppLayout><ApplicantManagement /></AppLayout></ProtectedRoute>} />
               
               <Route path="/admin" element={<ProtectedRoute><AppLayout><AdminDashboard /></AppLayout></ProtectedRoute>} />
               
